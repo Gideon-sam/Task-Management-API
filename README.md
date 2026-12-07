@@ -8,7 +8,7 @@ This is the Mini Project 1 submission.
 | API base URL | `http://localhost:8081/api/v1` |
 | Swagger UI (try every endpoint in the browser) | http://localhost:8081/swagger-ui.html |
 | Health check | http://localhost:8081/actuator/health |
-| Postman collection (38 requests, 84 automatic checks) | [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json) |
+| Postman collection (49 requests in 6 folders, 185 automatic checks) | [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json) |
 
 ---
 
@@ -34,9 +34,20 @@ $env:DB_URL="jdbc:postgresql://localhost:5432/taskmanager_v1"; $env:DB_PASSWORD=
 
 On startup, **Flyway** creates the tables automatically from `src/main/resources/db/migration/V1__create_users_and_tasks.sql`.
 
-**Run the tests:** `mvn test` runs 27 tests and needs no database. Coverage report: `mvn verify`, then open `target/site/jacoco/index.html`.
+**Run the tests:** `mvn test` runs 29 tests and needs no database. Coverage report: `mvn verify`, then open `target/site/jacoco/index.html`.
 
-**Run the Postman collection:** import the JSON file into Postman, then right-click the collection and choose **Run**. It creates its own data, checks every endpoint and every error case, then deletes what it created.
+**Run the Postman collection:** in Postman choose **Import** and select `postman/Task-API-v1.postman_collection.json`. It has six folders:
+
+| Folder | What it shows |
+|---|---|
+| 1. Users | Create (first request: *Gideon Samuel*), read, list, update |
+| 2. Tasks | Create, read, update (PUT), change status (PATCH), reassign to another user |
+| 3. Search & Filter | By status, user, priority and title; pagination, sorting, max page size |
+| 4. Error Handling | One sub-folder per status code: 400, 404, 405/415, 409 |
+| 5. Delete & Cleanup | Deletes everything the run created |
+| 6. Health & API Docs | Health check and the OpenAPI spec |
+
+Click the collection → **Run** to run all 49 requests (185 checks). Or send them one by one from the top: ids and versions are saved from each response and used by the next request automatically. Every request has a short description of what it shows and the expected status code.
 
 ---
 
@@ -75,7 +86,7 @@ HTTP/1.1 201 Created
 Location: http://localhost:8081/api/v1/tasks/7
 
 { "id": 7, "title": "Prepare sprint demo", "description": null, "status": "TODO", "priority": "HIGH",
-  "dueDate": "2026-12-31", "user": { "id": 1, "name": "Asha Kumar" }, "version": 0,
+  "dueDate": "2026-12-31", "user": { "id": 1, "name": "Gideon Samuel" }, "version": 0,
   "createdAt": "2026-12-07T10:15:30Z", "updatedAt": "2026-12-07T10:15:30Z" }
 ```
 
@@ -181,7 +192,9 @@ src/main/java/com/growfin/taskapi/
 ├── mapper/                      entity -> response DTO
 ├── exception/                   custom exceptions + GlobalExceptionHandler
 ├── filter/RequestIdFilter.java  gives each request an id for logs
-└── config/OpenApiConfig.java    Swagger title/description
+└── config/
+    ├── OpenApiConfig.java       Swagger title/description
+    └── CorsConfig.java          lets the React UI (browser) call the API
 ```
 
 A request flows **Controller → Service → Repository → Database**, and each layer only talks to the one below it.
@@ -203,4 +216,5 @@ A request flows **Controller → Service → Repository → Database**, and each
 | **`open-in-view: false`** | The DB connection is released when the service returns, not after the JSON is written. Hidden queries in controllers are impossible. |
 | **Delete user with tasks → 409, not cascade** | Deleting a user should never silently destroy their tasks. The client must decide what to do with them. |
 | **Missing user in a task request → 404** | The request refers to a resource that doesn't exist. The message names it ("User with id 99 was not found"). |
+| **CORS: only listed origins** | A browser app (the React UI on `localhost:3000` or `5173`) may call the API, but a random website may not. Never `*`. Other origins: set `CORS_ALLOWED_ORIGINS`. |
 | **Stateless app, config from environment variables** | Any number of copies can run behind a load balancer. This is exactly what Version 2 does. |

@@ -1,9 +1,31 @@
 {
   "info": {
+    "_postman_id": "6c1f2a0e-5b7d-4e3a-9f12-7a8b9c0d1e2f",
     "name": "Task Management API - V1",
-    "description": "Run the whole collection top to bottom (Collection Runner). It creates its own data, tests every endpoint and every error case, then cleans up.",
+    "description": "# Task Management API - Version 1\n\nEvery endpoint of the API, organised by feature.\n\n## Before you start\n1. Start the API: `cd v1-task-api` then `mvn spring-boot:run` (it runs on http://localhost:8081).\n2. `baseUrl` is a collection variable (**Variables** tab). Change it if the API runs somewhere else.\n\n## Two ways to use it\n- **Run everything:** click the collection, then **Run**. All requests run top to bottom and every test should pass.\n- **Click through:** send the requests in order, starting with **1. Users > Create user - Gideon Samuel**. Ids and versions from each response are saved automatically and used by the next requests.\n\n## Folders\n| Folder | What it shows |\n|---|---|\n| 1. Users | Create, read, list and update users |\n| 2. Tasks | Create, read, update, change status and reassign tasks |\n| 3. Search & Filter | Filter tasks by status, user, priority and title; pagination and sorting |\n| 4. Error Handling | Every error status code: 400, 404, 405, 409 and 415, all with the same JSON error body |\n| 5. Delete & Cleanup | Deletes everything the run created (skip it to keep the data) |\n| 6. Health & API Docs | Health check and the OpenAPI (Swagger) spec |\n\nAfter **every** request, two checks also run: the response has an `X-Request-Id` header, and every error has the standard error body (`timestamp`, `status`, `error`, `errorCode`, `message`, `path`, `requestId`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs after EVERY request in this collection.",
+          "pm.test(\"Response has an X-Request-Id header\", () => pm.response.to.have.header(\"X-Request-Id\"));",
+          "",
+          "if (pm.response.code >= 400) {",
+          "    pm.test(\"Error body has the standard shape\", () => {",
+          "        const error = pm.response.json();",
+          "        pm.expect(error).to.include.keys(\"timestamp\", \"status\", \"error\", \"errorCode\", \"message\", \"path\", \"requestId\");",
+          "        pm.expect(error.status).to.eql(pm.response.code);",
+          "        pm.expect(error.requestId).to.eql(pm.response.headers.get(\"X-Request-Id\"));",
+          "    });",
+          "}"
+        ]
+      }
+    }
+  ],
   "variable": [
     {
       "key": "baseUrl",
@@ -22,28 +44,46 @@
       "value": ""
     },
     {
+      "key": "userVersion",
+      "value": ""
+    },
+    {
       "key": "taskId",
       "value": ""
     },
     {
       "key": "taskId2",
       "value": ""
+    },
+    {
+      "key": "taskId3",
+      "value": ""
+    },
+    {
+      "key": "taskVersion",
+      "value": ""
+    },
+    {
+      "key": "task3Version",
+      "value": ""
     }
   ],
   "item": [
     {
       "name": "1. Users",
+      "description": "Create, read, list and update users. **Start here**: the ids created here are used by all later requests.",
       "item": [
         {
-          "name": "Create user",
+          "name": "Create user - Gideon Samuel",
           "event": [
             {
               "listen": "prerequest",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// runId makes emails unique, so the collection can be run many times",
-                  "pm.collectionVariables.set(\"runId\", Date.now());"
+                  "// Emails must be unique in the database. A new runId on every send",
+                  "// keeps the email unique, so this request can be sent again and again.",
+                  "pm.collectionVariables.set(\"runId\", Date.now().toString(36));"
                 ]
               }
             },
@@ -54,10 +94,11 @@
                 "exec": [
                   "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
                   "const user = pm.response.json();",
+                  "pm.test(\"Name is Gideon Samuel\", () => pm.expect(user.name).to.eql(\"Gideon Samuel\"));",
                   "pm.test(\"Location header points to the new user\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/v1/users/\" + user.id));",
-                  "pm.test(\"Email is stored in lower case\", () => pm.expect(user.email).to.eql(user.email.toLowerCase()));",
-                  "pm.test(\"Starts at version 0\", () => pm.expect(user.version).to.eql(0));",
-                  "pm.collectionVariables.set(\"userId\", user.id);"
+                  "pm.test(\"A new user starts at version 0\", () => pm.expect(user.version).to.eql(0));",
+                  "pm.collectionVariables.set(\"userId\", user.id);",
+                  "pm.collectionVariables.set(\"userVersion\", user.version);"
                 ]
               }
             }
@@ -72,7 +113,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Asha Kumar\",\n  \"email\": \"asha.{{runId}}@example.com\"\n}"
+              "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"gideon.samuel+{{runId}}@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/users",
@@ -84,11 +130,12 @@
                 "v1",
                 "users"
               ]
-            }
+            },
+            "description": "Creates the first user.\n\n**Expected:** `201 Created`, a `Location` header with the new user's URL, and `version: 0`.\n\nEmails must be unique, so a short run id is added after the `+` (for example `gideon.samuel+mixkz3c1@example.com`). That way you can send this request again and again."
           }
         },
         {
-          "name": "Create second user",
+          "name": "Create user - Asha Verma",
           "event": [
             {
               "listen": "test",
@@ -96,8 +143,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set(\"userId2\", pm.response.json().id);",
-                  "pm.test(\"Email was lower-cased\", () => pm.expect(pm.response.json().email).to.eql(\"ravi.\" + pm.collectionVariables.get(\"runId\") + \"@example.com\"));"
+                  "const user = pm.response.json();",
+                  "pm.test(\"Email is stored in lower case\", () => pm.expect(user.email).to.eql(\"asha.verma+\" + pm.collectionVariables.get(\"runId\") + \"@example.com\"));",
+                  "pm.collectionVariables.set(\"userId2\", user.id);"
                 ]
               }
             }
@@ -112,7 +160,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Ravi Shankar\",\n  \"email\": \"RAVI.{{runId}}@Example.com\"\n}"
+              "raw": "{\n  \"name\": \"Asha Verma\",\n  \"email\": \"Asha.Verma+{{runId}}@Example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/users",
@@ -124,7 +177,8 @@
                 "v1",
                 "users"
               ]
-            }
+            },
+            "description": "Creates a second user (tasks get reassigned to her later).\n\nThe email is sent in **mixed case** and is stored in **lower case**, so `Asha@x.com` and `asha@x.com` count as the same email.\n\n**Expected:** `201 Created`."
           }
         },
         {
@@ -136,7 +190,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Correct user\", () => pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get(\"userId\"))));"
+                  "const user = pm.response.json();",
+                  "pm.test(\"Returns Gideon Samuel\", () => { pm.expect(user.id).to.eql(Number(pm.collectionVariables.get(\"userId\"))); pm.expect(user.name).to.eql(\"Gideon Samuel\"); });",
+                  "pm.collectionVariables.set(\"userVersion\", user.version);"
                 ]
               }
             }
@@ -155,11 +211,12 @@
                 "users",
                 "{{userId}}"
               ]
-            }
+            },
+            "description": "Reads one user.\n\n**Expected:** `200 OK`."
           }
         },
         {
-          "name": "List users (paginated)",
+          "name": "List users (paginated, newest first)",
           "event": [
             {
               "listen": "test",
@@ -168,8 +225,9 @@
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
                   "const page = pm.response.json();",
-                  "pm.test(\"Has page fields\", () => { pm.expect(page).to.have.keys(\"content\",\"page\",\"size\",\"totalElements\",\"totalPages\",\"first\",\"last\"); });",
-                  "pm.test(\"Page size respected\", () => pm.expect(page.content.length).to.be.at.most(5));"
+                  "pm.test(\"Has the page fields\", () => pm.expect(page).to.have.keys(\"content\", \"page\", \"size\", \"totalElements\", \"totalPages\", \"first\", \"last\"));",
+                  "pm.test(\"At most 5 users on the page\", () => pm.expect(page.content.length).to.be.at.most(5));",
+                  "pm.test(\"Newest user (Asha) comes first\", () => pm.expect(page.content[0].id).to.eql(Number(pm.collectionVariables.get(\"userId2\"))));"
                 ]
               }
             }
@@ -201,11 +259,12 @@
                   "value": "id,desc"
                 }
               ]
-            }
+            },
+            "description": "Lists users one page at a time.\n\n- `page` starts at 0\n- `size` = users per page (max 100)\n- `sort=id,desc` = newest first\n\n**Expected:** `200 OK` with `content` plus page info (`totalElements`, `totalPages`, `first`, `last`)."
           }
         },
         {
-          "name": "Update user (PUT with version)",
+          "name": "Update user (PUT)",
           "event": [
             {
               "listen": "test",
@@ -213,8 +272,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Version increased to 1\", () => pm.expect(pm.response.json().version).to.eql(1));",
-                  "pm.test(\"Name updated\", () => pm.expect(pm.response.json().name).to.eql(\"Asha K\"));"
+                  "const user = pm.response.json();",
+                  "pm.test(\"Email updated\", () => pm.expect(user.email).to.eql(\"gideon.s+\" + pm.collectionVariables.get(\"runId\") + \"@example.com\"));",
+                  "pm.test(\"Version went up by 1\", () => pm.expect(user.version).to.eql(Number(pm.collectionVariables.get(\"userVersion\")) + 1));",
+                  "pm.collectionVariables.set(\"userVersion\", user.version);"
                 ]
               }
             }
@@ -229,7 +290,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Asha K\",\n  \"email\": \"asha.k.{{runId}}@example.com\",\n  \"version\": 0\n}"
+              "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"gideon.s+{{runId}}@example.com\",\n  \"version\": {{userVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
@@ -242,16 +308,18 @@
                 "users",
                 "{{userId}}"
               ]
-            }
+            },
+            "description": "Replaces the user's name and email.\n\n`version` must be the version you last read (it is filled in automatically from the previous response). This is **optimistic locking**: if someone else changed the user in the meantime, the versions differ and the API answers `409` instead of silently overwriting their change.\n\n**Expected:** `200 OK` and the version goes up by 1."
           }
         }
       ]
     },
     {
       "name": "2. Tasks",
+      "description": "Create, read, update (PUT), change status (PATCH) and reassign tasks. Every task belongs to exactly one user.",
       "item": [
         {
-          "name": "Create task",
+          "name": "Create task (all fields)",
           "event": [
             {
               "listen": "test",
@@ -260,10 +328,11 @@
                 "exec": [
                   "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
                   "const task = pm.response.json();",
-                  "pm.test(\"Defaults to TODO\", () => pm.expect(task.status).to.eql(\"TODO\"));",
-                  "pm.test(\"Includes the user summary\", () => pm.expect(task.user.id).to.eql(Number(pm.collectionVariables.get(\"userId\"))));",
-                  "pm.test(\"Location header set\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/v1/tasks/\" + task.id));",
-                  "pm.collectionVariables.set(\"taskId\", task.id);"
+                  "pm.test(\"Status defaults to TODO\", () => pm.expect(task.status).to.eql(\"TODO\"));",
+                  "pm.test(\"Assigned to Gideon Samuel\", () => pm.expect(task.user.name).to.eql(\"Gideon Samuel\"));",
+                  "pm.test(\"Location header points to the new task\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/v1/tasks/\" + task.id));",
+                  "pm.collectionVariables.set(\"taskId\", task.id);",
+                  "pm.collectionVariables.set(\"taskVersion\", task.version);"
                 ]
               }
             }
@@ -278,7 +347,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Prepare sprint demo\",\n  \"description\": \"Slides and a live walkthrough\",\n  \"priority\": \"HIGH\",\n  \"dueDate\": \"2030-12-31\",\n  \"userId\": {{userId}}\n}"
+              "raw": "{\n  \"title\": \"Prepare sprint demo\",\n  \"description\": \"Slides and a live walkthrough\",\n  \"priority\": \"HIGH\",\n  \"dueDate\": \"2030-12-31\",\n  \"userId\": {{userId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/tasks",
@@ -290,11 +364,12 @@
                 "v1",
                 "tasks"
               ]
-            }
+            },
+            "description": "Creates a task for Gideon with every field filled in. `status` is not sent, so it defaults to `TODO`.\n\n**Expected:** `201 Created` + `Location` header. The response includes a small summary of the user (id and name), so the client needs no second request."
           }
         },
         {
-          "name": "Create second task (IN_PROGRESS, LOW)",
+          "name": "Create task (only required fields)",
           "event": [
             {
               "listen": "test",
@@ -302,8 +377,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set(\"taskId2\", pm.response.json().id);",
-                  "pm.test(\"Status from request used\", () => pm.expect(pm.response.json().status).to.eql(\"IN_PROGRESS\"));"
+                  "const task = pm.response.json();",
+                  "pm.test(\"Defaults: TODO and MEDIUM\", () => { pm.expect(task.status).to.eql(\"TODO\"); pm.expect(task.priority).to.eql(\"MEDIUM\"); });",
+                  "pm.collectionVariables.set(\"taskId2\", task.id);"
                 ]
               }
             }
@@ -318,7 +394,12 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Write README\",\n  \"status\": \"IN_PROGRESS\",\n  \"priority\": \"LOW\",\n  \"userId\": {{userId}}\n}"
+              "raw": "{\n  \"title\": \"Write README\",\n  \"userId\": {{userId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
             "url": {
               "raw": "{{baseUrl}}/api/v1/tasks",
@@ -330,7 +411,54 @@
                 "v1",
                 "tasks"
               ]
+            },
+            "description": "Only `title` and `userId` are required.\n\n**Expected:** `201 Created` with the defaults `status: TODO` and `priority: MEDIUM`."
+          }
+        },
+        {
+          "name": "Create task (low priority)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"taskId3\", pm.response.json().id);",
+                  "pm.collectionVariables.set(\"task3Version\", pm.response.json().version);"
+                ]
+              }
             }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Review pull request\",\n  \"priority\": \"LOW\",\n  \"dueDate\": \"2030-06-30\",\n  \"userId\": {{userId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks"
+              ]
+            },
+            "description": "A third task. It is reassigned to Asha a few requests later.\n\n**Expected:** `201 Created`."
           }
         },
         {
@@ -342,7 +470,10 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Has user name\", () => pm.expect(pm.response.json().user.name).to.eql(\"Asha K\"));"
+                  "const task = pm.response.json();",
+                  "pm.test(\"Returns the sprint demo task\", () => pm.expect(task.title).to.eql(\"Prepare sprint demo\"));",
+                  "pm.test(\"Includes the user summary\", () => pm.expect(task.user).to.eql({ id: Number(pm.collectionVariables.get(\"userId\")), name: \"Gideon Samuel\" }));",
+                  "pm.collectionVariables.set(\"taskVersion\", task.version);"
                 ]
               }
             }
@@ -361,11 +492,12 @@
                 "tasks",
                 "{{taskId}}"
               ]
-            }
+            },
+            "description": "Reads one task, including its user (loaded in the same SQL query with JOIN FETCH, no extra query).\n\n**Expected:** `200 OK`."
           }
         },
         {
-          "name": "Search tasks by status",
+          "name": "Update task (PUT)",
           "event": [
             {
               "listen": "test",
@@ -373,7 +505,159 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Every task is TODO\", () => pm.response.json().content.forEach(t => pm.expect(t.status).to.eql(\"TODO\")));"
+                  "const task = pm.response.json();",
+                  "pm.test(\"Title and status updated\", () => { pm.expect(task.title).to.eql(\"Prepare sprint demo (final)\"); pm.expect(task.status).to.eql(\"IN_PROGRESS\"); });",
+                  "pm.test(\"Version went up by 1\", () => pm.expect(task.version).to.eql(Number(pm.collectionVariables.get(\"taskVersion\")) + 1));",
+                  "pm.collectionVariables.set(\"taskVersion\", task.version);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Prepare sprint demo (final)\",\n  \"description\": \"Slides, live demo and Q&A\",\n  \"status\": \"IN_PROGRESS\",\n  \"priority\": \"HIGH\",\n  \"dueDate\": \"2030-12-31\",\n  \"userId\": {{userId}},\n  \"version\": {{taskVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "PUT replaces the **whole** task, so every required field is sent. `version` comes from the last response (optimistic locking, same as for users).\n\n**Expected:** `200 OK`, new title, status `IN_PROGRESS`, version + 1."
+          }
+        },
+        {
+          "name": "Change task status (PATCH)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status is now DONE\", () => pm.expect(pm.response.json().status).to.eql(\"DONE\"));",
+                  "pm.collectionVariables.set(\"taskVersion\", pm.response.json().version);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DONE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks/{{taskId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks",
+                "{{taskId}}",
+                "status"
+              ]
+            },
+            "description": "Changes **only** the status. Use this when you just move a task on a board (TODO → IN_PROGRESS → DONE); no need to send the whole task.\n\n**Expected:** `200 OK` with status `DONE`."
+          }
+        },
+        {
+          "name": "Reassign task to Asha (PUT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const task = pm.response.json();",
+                  "pm.test(\"Now assigned to Asha Verma\", () => { pm.expect(task.user.id).to.eql(Number(pm.collectionVariables.get(\"userId2\"))); pm.expect(task.user.name).to.eql(\"Asha Verma\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Review pull request\",\n  \"status\": \"TODO\",\n  \"priority\": \"LOW\",\n  \"dueDate\": \"2030-06-30\",\n  \"userId\": {{userId2}},\n  \"version\": {{task3Version}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks/{{taskId3}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks",
+                "{{taskId3}}"
+              ]
+            },
+            "description": "Reassigns a task to another user by sending a different `userId` in the PUT body. This is the many-to-one relationship: many tasks → one user.\n\n**Expected:** `200 OK`, `user.name` is now Asha Verma."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Search & Filter",
+      "description": "Search tasks by status, user, priority and title text, with pagination and sorting. Run **1. Users** and **2. Tasks** first.",
+      "item": [
+        {
+          "name": "Filter tasks by status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test(\"At least one task found\", () => pm.expect(page.totalElements).to.be.at.least(1));",
+                  "pm.test(\"Every task is DONE\", () => page.content.forEach(t => pm.expect(t.status).to.eql(\"DONE\")));"
                 ]
               }
             }
@@ -382,7 +666,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks?status=TODO",
+              "raw": "{{baseUrl}}/api/v1/tasks?status=DONE",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -394,14 +678,15 @@
               "query": [
                 {
                   "key": "status",
-                  "value": "TODO"
+                  "value": "DONE"
                 }
               ]
-            }
+            },
+            "description": "All tasks with status `DONE`. Allowed values: `TODO`, `IN_PROGRESS`, `DONE`.\n\n**Expected:** `200 OK`, every task in the result is DONE."
           }
         },
         {
-          "name": "Search tasks by user",
+          "name": "Filter tasks by user",
           "event": [
             {
               "listen": "test",
@@ -409,7 +694,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Two tasks for this user\", () => pm.expect(pm.response.json().totalElements).to.eql(2));"
+                  "const page = pm.response.json();",
+                  "pm.test(\"Gideon has 2 tasks\", () => pm.expect(page.totalElements).to.eql(2));",
+                  "pm.test(\"Every task belongs to Gideon\", () => page.content.forEach(t => pm.expect(t.user.name).to.eql(\"Gideon Samuel\")));"
                 ]
               }
             }
@@ -433,11 +720,12 @@
                   "value": "{{userId}}"
                 }
               ]
-            }
+            },
+            "description": "All tasks assigned to Gideon.\n\n**Expected:** `200 OK` with 2 tasks."
           }
         },
         {
-          "name": "Search tasks by status AND user",
+          "name": "Filter tasks by status AND user",
           "event": [
             {
               "listen": "test",
@@ -445,7 +733,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Exactly one match\", () => pm.expect(pm.response.json().totalElements).to.eql(1));"
+                  "const page = pm.response.json();",
+                  "pm.test(\"Exactly 1 task: Write README\", () => { pm.expect(page.totalElements).to.eql(1); pm.expect(page.content[0].title).to.eql(\"Write README\"); });"
                 ]
               }
             }
@@ -454,7 +743,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks?status=IN_PROGRESS&userId={{userId}}",
+              "raw": "{{baseUrl}}/api/v1/tasks?status=TODO&userId={{userId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -466,18 +755,19 @@
               "query": [
                 {
                   "key": "status",
-                  "value": "IN_PROGRESS"
+                  "value": "TODO"
                 },
                 {
                   "key": "userId",
                   "value": "{{userId}}"
                 }
               ]
-            }
+            },
+            "description": "Filters can be combined. Gideon's tasks that are still `TODO`.\n\n**Expected:** `200 OK` with exactly 1 task (\"Write README\")."
           }
         },
         {
-          "name": "Search tasks by title text, sorted",
+          "name": "Filter tasks by priority",
           "event": [
             {
               "listen": "test",
@@ -485,7 +775,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Finds the demo task\", () => pm.expect(pm.response.json().content[0].title).to.include(\"sprint\"));"
+                  "const page = pm.response.json();",
+                  "pm.test(\"Exactly 1 HIGH task\", () => { pm.expect(page.totalElements).to.eql(1); pm.expect(page.content[0].priority).to.eql(\"HIGH\"); });"
                 ]
               }
             }
@@ -494,7 +785,49 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks?search=sprint&userId={{userId}}&sort=dueDate,asc",
+              "raw": "{{baseUrl}}/api/v1/tasks?priority=HIGH&userId={{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "priority",
+                  "value": "HIGH"
+                },
+                {
+                  "key": "userId",
+                  "value": "{{userId}}"
+                }
+              ]
+            },
+            "description": "Gideon's `HIGH` priority tasks. Allowed values: `LOW`, `MEDIUM`, `HIGH`.\n\n**Expected:** `200 OK` with exactly 1 task."
+          }
+        },
+        {
+          "name": "Search tasks by title (ignores upper/lower case)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test(\"Finds the sprint task\", () => { pm.expect(page.totalElements).to.eql(1); pm.expect(page.content[0].title.toLowerCase()).to.include(\"sprint\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks?search=SPRINT&userId={{userId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -506,22 +839,105 @@
               "query": [
                 {
                   "key": "search",
-                  "value": "sprint"
+                  "value": "SPRINT"
                 },
+                {
+                  "key": "userId",
+                  "value": "{{userId}}"
+                }
+              ]
+            },
+            "description": "Text search in the title. `SPRINT` finds \"Prepare sprint demo (final)\" because the search ignores upper/lower case.\n\n**Expected:** `200 OK` with 1 task."
+          }
+        },
+        {
+          "name": "Get all tasks of one user",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test(\"Asha has 1 task: Review pull request\", () => { pm.expect(page.totalElements).to.eql(1); pm.expect(page.content[0].title).to.eql(\"Review pull request\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{userId2}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{userId2}}",
+                "tasks"
+              ]
+            },
+            "description": "The tasks of one user through the user URL (`/users/{id}/tasks`). Asha got one task by reassignment.\n\n**Expected:** `200 OK` with 1 task. (`404` if the user does not exist.)"
+          }
+        },
+        {
+          "name": "Pagination and sorting",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test(\"1 task on the page, 2 pages in total\", () => { pm.expect(page.content.length).to.eql(1); pm.expect(page.totalElements).to.eql(2); pm.expect(page.totalPages).to.eql(2); });",
+                  "pm.test(\"First page, not the last\", () => { pm.expect(page.first).to.be.true; pm.expect(page.last).to.be.false; });",
+                  "pm.test(\"Sorted by title (P before W)\", () => pm.expect(page.content[0].title).to.eql(\"Prepare sprint demo (final)\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks?userId={{userId}}&page=0&size=1&sort=title,asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks"
+              ],
+              "query": [
                 {
                   "key": "userId",
                   "value": "{{userId}}"
                 },
                 {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "1"
+                },
+                {
                   "key": "sort",
-                  "value": "dueDate,asc"
+                  "value": "title,asc"
                 }
               ]
-            }
+            },
+            "description": "One task per page, sorted by title A→Z. Gideon has 2 tasks, so there are 2 pages.\n\nSortable fields: `id`, `title`, `status`, `dueDate`, `createdAt`, `updatedAt`. Any other field gives `400`.\n\n**Expected:** `200 OK`, 1 task on this page, `totalPages: 2`."
           }
         },
         {
-          "name": "Get tasks of a user",
+          "name": "Page size is capped at 100",
           "event": [
             {
               "listen": "test",
@@ -529,7 +945,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"One TODO task\", () => pm.expect(pm.response.json().totalElements).to.eql(1));"
+                  "pm.test(\"Page size was capped at 100\", () => pm.expect(pm.response.json().size).to.eql(100));"
                 ]
               }
             }
@@ -538,784 +954,879 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/users/{{userId}}/tasks?status=TODO",
+              "raw": "{{baseUrl}}/api/v1/tasks?size=1000",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "v1",
-                "users",
-                "{{userId}}",
                 "tasks"
               ],
               "query": [
                 {
-                  "key": "status",
-                  "value": "TODO"
+                  "key": "size",
+                  "value": "1000"
                 }
               ]
-            }
-          }
-        },
-        {
-          "name": "Update task (PUT, reassign to second user)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "const t = pm.response.json();",
-                  "pm.test(\"Reassigned\", () => pm.expect(t.user.id).to.eql(Number(pm.collectionVariables.get(\"userId2\"))));",
-                  "pm.test(\"Version is 1\", () => pm.expect(t.version).to.eql(1));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"Prepare sprint demo (final)\",\n  \"description\": \"Slides, demo and Q&A\",\n  \"status\": \"IN_PROGRESS\",\n  \"priority\": \"HIGH\",\n  \"dueDate\": \"2030-12-31\",\n  \"userId\": {{userId2}},\n  \"version\": 0\n}"
             },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks/{{taskId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks",
-                "{{taskId}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Change task status (PATCH)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Now DONE\", () => pm.expect(pm.response.json().status).to.eql(\"DONE\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"DONE\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks/{{taskId}}/status",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks",
-                "{{taskId}}",
-                "status"
-              ]
-            }
+            "description": "A client asks for 1000 rows per page. The API returns at most 100, so nobody can load the whole table in one request.\n\n**Expected:** `200 OK` with `size: 100`."
           }
         }
       ]
     },
     {
-      "name": "3. Error cases",
+      "name": "4. Error Handling",
+      "description": "One request for every kind of error. Every error has the same JSON body:\n\n```json\n{\n  \"timestamp\": \"2026-12-08T10:15:30Z\",\n  \"status\": 400,\n  \"error\": \"Bad Request\",\n  \"errorCode\": \"VALIDATION_FAILED\",\n  \"message\": \"Request has 2 invalid field(s)\",\n  \"path\": \"/api/v1/users\",\n  \"requestId\": \"8f14e45f-...\",\n  \"fieldErrors\": [ { \"field\": \"email\", \"message\": \"email must be a valid email address\" } ]\n}\n```\n\nNot in this folder: `503 SERVICE_UNAVAILABLE` (stop PostgreSQL and send any request) and `500 INTERNAL_ERROR` (unexpected bugs; the message never shows internal details).",
       "item": [
         {
-          "name": "400 - invalid user fields (all listed)",
-          "event": [
+          "name": "4.1 - 400 Bad Request",
+          "description": "Invalid input: validation errors, broken JSON, wrong types, unknown values.",
+          "item": [
             {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"errorCode is VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
-                  "pm.test(\"Both fields reported\", () => pm.expect(pm.response.json().fieldErrors.map(e => e.field)).to.have.members([\"name\",\"email\"]));",
-                  "pm.test(\"Has requestId\", () => pm.expect(pm.response.json().requestId).to.be.a(\"string\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"\",\n  \"email\": \"not-an-email\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users"
-              ]
-            }
-          }
-        },
-        {
-          "name": "400 - invalid PUT body (fields named)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"errorCode is VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
-                  "pm.test(\"Field names reported\", () => pm.expect(pm.response.json().fieldErrors.map(e => e.field)).to.have.members([\"name\",\"email\"]));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"\",\n  \"email\": \"bad\",\n  \"version\": 1\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                "{{userId}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "409 - duplicate email",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
-                  "pm.test(\"errorCode is DUPLICATE_RESOURCE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"DUPLICATE_RESOURCE\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Someone\",\n  \"email\": \"RAVI.{{runId}}@example.com\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users"
-              ]
-            }
-          }
-        },
-        {
-          "name": "404 - user not found",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
-                  "pm.test(\"errorCode is RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/999999999",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                "999999999"
-              ]
-            }
-          }
-        },
-        {
-          "name": "400 - id is not a number",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"errorCode is INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/abc",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                "abc"
-              ]
-            }
-          }
-        },
-        {
-          "name": "400 - id is negative",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"errorCode is VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/-1",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                "-1"
-              ]
-            }
-          }
-        },
-        {
-          "name": "409 - update user with stale version",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
-                  "pm.test(\"errorCode is VERSION_CONFLICT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VERSION_CONFLICT\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Old copy\",\n  \"email\": \"old.{{runId}}@example.com\",\n  \"version\": 0\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                "{{userId}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "404 - create task for missing user",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
-                  "pm.test(\"errorCode is RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"Orphan\",\n  \"userId\": 999999999\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks"
-              ]
-            }
-          }
-        },
-        {
-          "name": "400 - invalid enum value in body",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"errorCode is MALFORMED_REQUEST\", () => pm.expect(pm.response.json().errorCode).to.eql(\"MALFORMED_REQUEST\"));",
-                  "pm.test(\"Message lists allowed values\", () => pm.expect(pm.response.json().message).to.include(\"TODO\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"Bad status\",\n  \"status\": \"FINISHED\",\n  \"userId\": {{userId}}\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks"
-              ]
-            }
-          }
-        },
-        {
-          "name": "400 - malformed JSON",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"errorCode is MALFORMED_REQUEST\", () => pm.expect(pm.response.json().errorCode).to.eql(\"MALFORMED_REQUEST\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{ \"title\": \"missing closing brace\" "
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks"
-              ]
-            }
-          }
-        },
-        {
-          "name": "400 - due date in the past",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"errorCode is VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"Too late\",\n  \"dueDate\": \"2020-01-01\",\n  \"userId\": {{userId}}\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks"
-              ]
-            }
-          }
-        },
-        {
-          "name": "400 - invalid status filter",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"errorCode is INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks?status=FINISHED",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks"
-              ],
-              "query": [
+              "name": "Create user - empty name and invalid email",
+              "event": [
                 {
-                  "key": "status",
-                  "value": "FINISHED"
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"Invalid fields reported: name, email\", () => pm.expect(pm.response.json().fieldErrors.map(e => e.field)).to.have.members([\"name\",\"email\"]));"
+                    ]
+                  }
                 }
-              ]
-            }
-          }
-        },
-        {
-          "name": "400 - unknown sort field",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"errorCode is INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));"
-                ]
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"\",\n  \"email\": \"not-an-email\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users"
+                  ]
+                },
+                "description": "Every invalid field is reported at once, each with its own message, so a form can show all errors together.\n\n**Expected:** `400`, `VALIDATION_FAILED`, `fieldErrors` for `name` and `email`."
               }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks?sort=password",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks"
-              ],
-              "query": [
+            },
+            {
+              "name": "Update user - invalid body",
+              "event": [
                 {
-                  "key": "sort",
-                  "value": "password"
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"Invalid fields reported: name, email\", () => pm.expect(pm.response.json().fieldErrors.map(e => e.field)).to.have.members([\"name\",\"email\"]));"
+                    ]
+                  }
                 }
-              ]
-            }
-          }
-        },
-        {
-          "name": "409 - update task with stale version",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
-                  "pm.test(\"errorCode is VERSION_CONFLICT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VERSION_CONFLICT\"));"
-                ]
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"\",\n  \"email\": \"bad\",\n  \"version\": {{userVersion}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users",
+                    "{{userId}}"
+                  ]
+                },
+                "description": "**Expected:** `400`, `VALIDATION_FAILED`, `fieldErrors` for `name` and `email`."
               }
-            }
-          ],
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"Stale\",\n  \"status\": \"TODO\",\n  \"priority\": \"LOW\",\n  \"userId\": {{userId}},\n  \"version\": 0\n}"
             },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks/{{taskId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks",
-                "{{taskId}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "409 - delete user who still has tasks",
-          "event": [
             {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
-                  "pm.test(\"errorCode is RESOURCE_IN_USE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_IN_USE\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
+              "name": "Create task - required fields missing",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"Invalid fields reported: title, userId\", () => pm.expect(pm.response.json().fieldErrors.map(e => e.field)).to.have.members([\"title\",\"userId\"]));"
+                    ]
+                  }
+                }
               ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                "{{userId}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "405 - method not allowed",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 405\", () => pm.response.to.have.status(405));",
-                  "pm.test(\"errorCode is METHOD_NOT_ALLOWED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"METHOD_NOT_ALLOWED\"));",
-                  "pm.test(\"Allow header present\", () => pm.expect(pm.response.headers.get(\"Allow\")).to.include(\"GET\"));"
-                ]
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/tasks",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "tasks"
+                  ]
+                },
+                "description": "Empty body: `title` and `userId` are required.\n\n**Expected:** `400`, `VALIDATION_FAILED`, `fieldErrors` for `title` and `userId`."
               }
-            }
-          ],
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{}"
             },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users"
-              ]
-            }
-          }
-        },
-        {
-          "name": "404 - unknown endpoint",
-          "event": [
             {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
-                  "pm.test(\"errorCode is ENDPOINT_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ENDPOINT_NOT_FOUND\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/projects",
-              "host": [
-                "{{baseUrl}}"
+              "name": "Create task - due date in the past",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"Invalid fields reported: dueDate\", () => pm.expect(pm.response.json().fieldErrors.map(e => e.field)).to.have.members([\"dueDate\"]));"
+                    ]
+                  }
+                }
               ],
-              "path": [
-                "api",
-                "v1",
-                "projects"
-              ]
-            }
-          }
-        },
-        {
-          "name": "415 - wrong content type",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 415\", () => pm.response.to.have.status(415));",
-                  "pm.test(\"errorCode is UNSUPPORTED_MEDIA_TYPE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNSUPPORTED_MEDIA_TYPE\"));"
-                ]
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Too late\",\n  \"dueDate\": \"2020-01-01\",\n  \"userId\": {{userId}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/tasks",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "tasks"
+                  ]
+                },
+                "description": "A new task cannot be due in the past.\n\n**Expected:** `400`, `VALIDATION_FAILED` for `dueDate`."
               }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "text/plain"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "name=Asha"
             },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users",
-              "host": [
-                "{{baseUrl}}"
+            {
+              "name": "Create task - unknown status value",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is MALFORMED_REQUEST\", () => pm.expect(pm.response.json().errorCode).to.eql(\"MALFORMED_REQUEST\"));",
+                      "pm.test(\"Message lists the allowed values\", () => pm.expect(pm.response.json().message).to.include(\"TODO, IN_PROGRESS, DONE\"));"
+                    ]
+                  }
+                }
               ],
-              "path": [
-                "api",
-                "v1",
-                "users"
-              ]
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Bad status\",\n  \"status\": \"FINISHED\",\n  \"userId\": {{userId}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/tasks",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "tasks"
+                  ]
+                },
+                "description": "`FINISHED` is not a valid status. The message lists the allowed values.\n\n**Expected:** `400`, `MALFORMED_REQUEST`."
+              }
+            },
+            {
+              "name": "Create task - broken JSON",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is MALFORMED_REQUEST\", () => pm.expect(pm.response.json().errorCode).to.eql(\"MALFORMED_REQUEST\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"title\": \"missing closing brace\" ",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/tasks",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "tasks"
+                  ]
+                },
+                "description": "The closing `}` is missing. The API answers with a clear message instead of a stack trace.\n\n**Expected:** `400`, `MALFORMED_REQUEST`."
+              }
+            },
+            {
+              "name": "Get user - id is not a number",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users/abc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users",
+                    "abc"
+                  ]
+                },
+                "description": "**Expected:** `400`, `INVALID_PARAMETER`."
+              }
+            },
+            {
+              "name": "Get user - negative id",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is VALIDATION_FAILED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"Invalid fields reported: id\", () => pm.expect(pm.response.json().fieldErrors.map(e => e.field)).to.have.members([\"id\"]));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users/-1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users",
+                    "-1"
+                  ]
+                },
+                "description": "Ids are always positive.\n\n**Expected:** `400`, `VALIDATION_FAILED` for `id`."
+              }
+            },
+            {
+              "name": "Filter tasks - unknown status",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));",
+                      "pm.test(\"Message lists the allowed values\", () => pm.expect(pm.response.json().message).to.include(\"TODO, IN_PROGRESS, DONE\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/tasks?status=FINISHED",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "tasks"
+                  ],
+                  "query": [
+                    {
+                      "key": "status",
+                      "value": "FINISHED"
+                    }
+                  ]
+                },
+                "description": "**Expected:** `400`, `INVALID_PARAMETER`, the message lists the allowed values."
+              }
+            },
+            {
+              "name": "Sort by a field that is not allowed",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                      "pm.test(\"errorCode is INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/tasks?sort=password",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "tasks"
+                  ],
+                  "query": [
+                    {
+                      "key": "sort",
+                      "value": "password"
+                    }
+                  ]
+                },
+                "description": "Only known fields can be used for sorting, so nobody can probe hidden columns.\n\n**Expected:** `400`, `INVALID_PARAMETER`."
+              }
             }
-          }
+          ]
+        },
+        {
+          "name": "4.2 - 404 Not Found",
+          "description": "The user, task or URL does not exist.",
+          "item": [
+            {
+              "name": "Get a user that does not exist",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "pm.test(\"errorCode is RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users/999999999",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users",
+                    "999999999"
+                  ]
+                },
+                "description": "**Expected:** `404`, `RESOURCE_NOT_FOUND`."
+              }
+            },
+            {
+              "name": "Get a task that does not exist",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "pm.test(\"errorCode is RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/tasks/999999999",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "tasks",
+                    "999999999"
+                  ]
+                },
+                "description": "**Expected:** `404`, `RESOURCE_NOT_FOUND`."
+              }
+            },
+            {
+              "name": "Create a task for a user that does not exist",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "pm.test(\"errorCode is RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Orphan task\",\n  \"userId\": 999999999\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/tasks",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "tasks"
+                  ]
+                },
+                "description": "The task points to user 999999999, which does not exist.\n\n**Expected:** `404`, `RESOURCE_NOT_FOUND`."
+              }
+            },
+            {
+              "name": "Unknown URL",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                      "pm.test(\"errorCode is ENDPOINT_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"ENDPOINT_NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/projects",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "projects"
+                  ]
+                },
+                "description": "Even an unknown URL gets the same JSON error body.\n\n**Expected:** `404`, `ENDPOINT_NOT_FOUND`."
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.3 - 405 and 415",
+          "description": "Wrong HTTP method, or the body is not JSON.",
+          "item": [
+            {
+              "name": "405 - PATCH is not allowed on /users",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 405\", () => pm.response.to.have.status(405));",
+                      "pm.test(\"errorCode is METHOD_NOT_ALLOWED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"METHOD_NOT_ALLOWED\"));",
+                      "pm.test(\"Allow header lists GET and POST\", () => { const allow = pm.response.headers.get(\"Allow\"); pm.expect(allow).to.include(\"GET\"); pm.expect(allow).to.include(\"POST\"); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users"
+                  ]
+                },
+                "description": "`/api/v1/users` supports only GET and POST. The `Allow` response header lists them.\n\n**Expected:** `405`, `METHOD_NOT_ALLOWED`."
+              }
+            },
+            {
+              "name": "415 - body sent as plain text",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 415\", () => pm.response.to.have.status(415));",
+                      "pm.test(\"errorCode is UNSUPPORTED_MEDIA_TYPE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"UNSUPPORTED_MEDIA_TYPE\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "text/plain"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "name=Gideon Samuel",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users"
+                  ]
+                },
+                "description": "The API only accepts JSON (`Content-Type: application/json`).\n\n**Expected:** `415`, `UNSUPPORTED_MEDIA_TYPE`."
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.4 - 409 Conflict",
+          "description": "The request is valid, but it clashes with the current data.",
+          "item": [
+            {
+              "name": "Duplicate email (different upper/lower case)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "pm.test(\"errorCode is DUPLICATE_RESOURCE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"DUPLICATE_RESOURCE\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Someone Else\",\n  \"email\": \"ASHA.VERMA+{{runId}}@EXAMPLE.COM\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users"
+                  ]
+                },
+                "description": "Asha's email again, written in CAPITALS. Emails are compared in lower case, so this is a duplicate. (A UNIQUE constraint in PostgreSQL also guarantees it.)\n\n**Expected:** `409`, `DUPLICATE_RESOURCE`."
+              }
+            },
+            {
+              "name": "Update user with an old version",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "pm.test(\"errorCode is VERSION_CONFLICT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VERSION_CONFLICT\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Old Copy\",\n  \"email\": \"old.copy+{{runId}}@example.com\",\n  \"version\": 0\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users",
+                    "{{userId}}"
+                  ]
+                },
+                "description": "Sends `version: 0`, but the user was already updated (it is at version 1 or higher). Someone else changed it since this copy was read, so the API refuses instead of silently overwriting.\n\n**Expected:** `409`, `VERSION_CONFLICT`. Run **Update user (PUT)** first."
+              }
+            },
+            {
+              "name": "Update task with an old version",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "pm.test(\"errorCode is VERSION_CONFLICT\", () => pm.expect(pm.response.json().errorCode).to.eql(\"VERSION_CONFLICT\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Old copy\",\n  \"status\": \"TODO\",\n  \"priority\": \"LOW\",\n  \"userId\": {{userId}},\n  \"version\": 0\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/tasks/{{taskId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "tasks",
+                    "{{taskId}}"
+                  ]
+                },
+                "description": "Same as above for a task: `version: 0` is out of date.\n\n**Expected:** `409`, `VERSION_CONFLICT`."
+              }
+            },
+            {
+              "name": "Delete a user who still has tasks",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+                      "pm.test(\"errorCode is RESOURCE_IN_USE\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_IN_USE\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "users",
+                    "{{userId}}"
+                  ]
+                },
+                "description": "Gideon still has tasks. Deleting him would leave tasks without an owner, so the API refuses (the database foreign key is `ON DELETE RESTRICT` too).\n\n**Expected:** `409`, `RESOURCE_IN_USE`."
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "4. Cleanup",
+      "name": "5. Delete & Cleanup",
+      "description": "Deletes everything this run created, so the database stays clean. Skip this folder if you want to keep the data.",
       "item": [
         {
-          "name": "Delete first task",
+          "name": "Delete task",
           "event": [
             {
               "listen": "test",
@@ -1341,7 +1852,40 @@
                 "tasks",
                 "{{taskId}}"
               ]
+            },
+            "description": "**Expected:** `204 No Content` (success, empty body)."
+          }
+        },
+        {
+          "name": "Delete the same task again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"errorCode is RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
+                ]
+              }
             }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tasks/{{taskId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tasks",
+                "{{taskId}}"
+              ]
+            },
+            "description": "It is already gone.\n\n**Expected:** `404`, `RESOURCE_NOT_FOUND`."
           }
         },
         {
@@ -1371,42 +1915,12 @@
                 "tasks",
                 "{{taskId2}}"
               ]
-            }
+            },
+            "description": "**Expected:** `204 No Content`."
           }
         },
         {
-          "name": "404 - delete task again",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
-                  "pm.test(\"errorCode is RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks/{{taskId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks",
-                "{{taskId}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Delete first user (now has no tasks)",
+          "name": "Delete third task",
           "event": [
             {
               "listen": "test",
@@ -1422,21 +1936,22 @@
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
+              "raw": "{{baseUrl}}/api/v1/tasks/{{taskId3}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "v1",
-                "users",
-                "{{userId}}"
+                "tasks",
+                "{{taskId3}}"
               ]
-            }
+            },
+            "description": "**Expected:** `204 No Content`."
           }
         },
         {
-          "name": "Delete second user",
+          "name": "Delete user Asha Verma",
           "event": [
             {
               "listen": "test",
@@ -1462,7 +1977,140 @@
                 "users",
                 "{{userId2}}"
               ]
+            },
+            "description": "**Expected:** `204 No Content`."
+          }
+        },
+        {
+          "name": "Delete user Gideon Samuel (no tasks left)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
             }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "His tasks are deleted now, so the user can be deleted.\n\n**Expected:** `204 No Content`."
+          }
+        },
+        {
+          "name": "Get the deleted user",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"errorCode is RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "**Expected:** `404`, `RESOURCE_NOT_FOUND`."
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Health & API Docs",
+      "description": "Health check and the OpenAPI (Swagger) description of the API.",
+      "item": [
+        {
+          "name": "Health check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const health = pm.response.json();",
+                  "pm.test(\"API is UP\", () => pm.expect(health.status).to.eql(\"UP\"));",
+                  "pm.test(\"Database is UP\", () => pm.expect(health.components.db.status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "description": "Is the API up, and can it reach PostgreSQL? Load balancers and monitoring call this.\n\n**Expected:** `200 OK`, `status: UP`, `components.db.status: UP`."
+          }
+        },
+        {
+          "name": "OpenAPI spec (Swagger JSON)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const paths = Object.keys(pm.response.json().paths);",
+                  "pm.test(\"Documents the users and tasks endpoints\", () => pm.expect(paths).to.include.members([\"/api/v1/users\", \"/api/v1/tasks\", \"/api/v1/tasks/{id}/status\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v3/api-docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v3",
+                "api-docs"
+              ]
+            },
+            "description": "The machine-readable API description. The interactive version is **Swagger UI**: open http://localhost:8081/swagger-ui.html in a browser.\n\n**Expected:** `200 OK`."
           }
         }
       ]
