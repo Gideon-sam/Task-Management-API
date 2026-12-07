@@ -20,15 +20,6 @@ import java.util.Optional;
  */
 public interface TaskRepository extends JpaRepository<Task, Long> {
 
-  /**
-   * Search with optional filters. A filter that is null is skipped, because
-   * "(:status IS NULL OR ...)" is true when no status was given.
-   * The search text is never null (the service passes "" for "no search"),
-   * and LIKE '%%' matches every title.
-   * <p>
-   * For pagination Spring also needs the total number of matches. It builds
-   * that COUNT query automatically from this query.
-   */
   @Query("""
       SELECT t FROM Task t JOIN FETCH t.user
       WHERE (:status IS NULL OR t.status = :status)

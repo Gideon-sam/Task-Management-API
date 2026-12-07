@@ -20,16 +20,14 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
 import java.util.Set;
 
 /**
  * Business rules for users.
  * <p>
- * Transactions: the class is {@code @Transactional(readOnly = true)}, so every
- * read runs in a read-only transaction (Hibernate skips dirty checking, which
- * is faster). Methods that write override it with plain {@code @Transactional}.
- * If a write method throws, everything it did is rolled back (ACID atomicity).
+ * Transactions: @Transactional(readOnly = true) on the class means every method
+ * runs inside a database transaction. Methods that change data add their own
+ * @Transactional (read + write). If a method throws, all its changes are undone.
  */
 @Service
 @Transactional(readOnly = true)
@@ -41,7 +39,6 @@ public class UserService {
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
 
-    /** Constructor injection: dependencies are final and the class is easy to unit test. */
     public UserService(UserRepository userRepository, TaskRepository taskRepository) {
         this.userRepository = userRepository;
         this.taskRepository = taskRepository;
@@ -49,7 +46,8 @@ public class UserService {
 
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
-        String email = normalizeEmail(request.email());
+        // Emails are stored in lower case, so "Asha@x.com" and "asha@x.com" are the same email.
+        String email = request.email().trim().toLowerCase();
         if (userRepository.existsByEmail(email)) {
             throw new DuplicateResourceException("A user with email '" + email + "' already exists");
         }
@@ -59,9 +57,8 @@ public class UserService {
             log.info("Created user id={}", saved.getId());
             return UserMapper.toResponse(saved);
         } catch (DataIntegrityViolationException ex) {
-            // Two requests with the same email can both pass the check above at the
-            // same moment. The UNIQUE constraint in the database stops the second
-            // one; we turn that database error into the same friendly 409.
+            // Two requests with the same email can pass the check above at the same moment.
+            // The UNIQUE constraint in the database stops the second one -> same 409 error.
             throw new DuplicateResourceException("A user with email '" + email + "' already exists");
         }
     }
@@ -79,12 +76,15 @@ public class UserService {
     @Transactional
     public UserResponse updateUser(Long id, UpdateUserRequest request) {
         User user = findUserOrThrow(id);
+
+        // The client sends the version it last read. If it is different now,
+        // someone else changed the user in the meantime -> 409, don't overwrite.
         if (!user.getVersion().equals(request.version())) {
             throw new VersionConflictException("User", id, request.version(), user.getVersion());
         }
 
         // Only a NEW email can clash with another user. Keeping your own email is always fine.
-        String email = normalizeEmail(request.email());
+        String email = request.email().trim().toLowerCase();
         boolean emailChanged = !email.equals(user.getEmail());
         if (emailChanged && userRepository.existsByEmail(email)) {
             throw new DuplicateResourceException("A user with email '" + email + "' already exists");
@@ -94,14 +94,13 @@ public class UserService {
         user.setEmail(email);
 
         try {
-            // saveAndFlush sends the UPDATE now (not at commit), so:
-            //  1. the response contains the new version and updatedAt, and
-            //  2. a database error is thrown HERE, inside our try block.
+            // saveAndFlush runs the UPDATE now (not at the end of the transaction),
+            // so the response shows the new version and a database error lands in this try block.
             User saved = userRepository.saveAndFlush(user);
             log.info("Updated user id={} newVersion={}", id, saved.getVersion());
             return UserMapper.toResponse(saved);
         } catch (DataIntegrityViolationException ex) {
-            // Same race as in createUser: another request took this email a moment ago.
+            // Same as in createUser: another request took this email a moment ago.
             throw new DuplicateResourceException("A user with email '" + email + "' already exists");
         }
     }
@@ -109,29 +108,19 @@ public class UserService {
     @Transactional
     public void deleteUser(Long id) {
         User user = findUserOrThrow(id);
+
+        // A user who still owns tasks can't be deleted: the tasks would have no owner.
         if (taskRepository.existsByUserId(id)) {
             throw new ResourceInUseException("User with id " + id
                     + " still has tasks. Delete or reassign the tasks first.");
         }
-        try {
-            userRepository.delete(user);
-            userRepository.flush(); // run the DELETE now so a database error lands in this try block
-            log.info("Deleted user id={}", id);
-        } catch (DataIntegrityViolationException ex) {
-            // A task was created for this user between our check and the DELETE.
-            // The foreign key (ON DELETE RESTRICT) blocked the delete.
-            throw new ResourceInUseException("User with id " + id
-                    + " still has tasks. Delete or reassign the tasks first.");
-        }
+
+        userRepository.delete(user);
+        log.info("Deleted user id={}", id);
     }
 
     private User findUserOrThrow(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
-    }
-
-    /** Emails are case-insensitive, so we always store them trimmed and in lower case. */
-    private static String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

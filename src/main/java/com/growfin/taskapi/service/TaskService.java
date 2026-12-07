@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Set;
 
 /**
- * Business rules for tasks. See UserService for how @Transactional works.
+ * Business rules for tasks. Transactions work the same way as in UserService.
  */
 @Service
 @Transactional(readOnly = true)
@@ -45,7 +45,7 @@ public class TaskService {
     public TaskResponse createTask(CreateTaskRequest request) {
         User user = findUserOrThrow(request.userId());
 
-        // status and priority are optional in the request; use sensible defaults.
+        // status and priority are optional. If they are not sent, use the defaults.
         TaskStatus status = (request.status() != null) ? request.status() : TaskStatus.TODO;
         TaskPriority priority = (request.priority() != null) ? request.priority() : TaskPriority.MEDIUM;
 
@@ -61,7 +61,7 @@ public class TaskService {
         return TaskMapper.toResponse(findTaskOrThrow(id));
     }
 
-    /** Search tasks. Every filter is optional; null means "don't filter on this". */
+    /** Search tasks. Every filter is optional: null means "don't filter on this". */
     public PageResponse<TaskResponse> searchTasks(TaskStatus status, TaskPriority priority, Long userId,
                                                   String search, Pageable pageable) {
         SortValidator.validate(pageable, SORTABLE_FIELDS);
@@ -73,7 +73,7 @@ public class TaskService {
         return PageResponse.from(page);
     }
 
-    /** Tasks of one user. Returns 404 if the user doesn't exist (instead of an empty list). */
+    /** The tasks of one user. 404 if the user doesn't exist (instead of an empty list). */
     public PageResponse<TaskResponse> getTasksOfUser(Long userId, TaskStatus status, Pageable pageable) {
         if (!userRepository.existsById(userId)) {
             throw new ResourceNotFoundException("User", userId);
@@ -85,13 +85,13 @@ public class TaskService {
     public TaskResponse updateTask(Long id, UpdateTaskRequest request) {
         Task task = findTaskOrThrow(id);
 
-        // The client must send the version it last saw. A different version means
-        // someone changed the task in the meantime, so we refuse to overwrite it.
+        // The client sends the version it last read. If it is different now,
+        // someone else changed the task in the meantime -> 409, don't overwrite.
         if (!task.getVersion().equals(request.version())) {
             throw new VersionConflictException("Task", id, request.version(), task.getVersion());
         }
 
-        // Reassign the task only if a different user was sent.
+        // A different userId means: reassign the task to that user.
         if (!task.getUser().getId().equals(request.userId())) {
             task.setUser(findUserOrThrow(request.userId()));
         }
@@ -101,7 +101,7 @@ public class TaskService {
         task.setPriority(request.priority());
         task.setDueDate(request.dueDate());
 
-        // saveAndFlush runs the UPDATE now, so the response shows the new version.
+        // saveAndFlush runs the UPDATE now, so the response already shows the new version.
         Task saved = taskRepository.saveAndFlush(task);
         log.info("Updated task id={} newVersion={}", id, saved.getVersion());
         return TaskMapper.toResponse(saved);
@@ -110,26 +110,22 @@ public class TaskService {
     @Transactional
     public TaskResponse updateTaskStatus(Long id, TaskStatus newStatus) {
         Task task = findTaskOrThrow(id);
-        if (task.getStatus() == newStatus) {
-            return TaskMapper.toResponse(task); // already in that status: nothing to update
-        }
-
-        TaskStatus oldStatus = task.getStatus();
         task.setStatus(newStatus);
-        Task saved = taskRepository.saveAndFlush(task);
 
-        log.info("Task id={} status changed {} -> {}", id, oldStatus, newStatus);
+        // If the status did not really change, Hibernate sends no UPDATE at all.
+        Task saved = taskRepository.saveAndFlush(task);
+        log.info("Task id={} status is now {}", id, newStatus);
         return TaskMapper.toResponse(saved);
     }
 
     @Transactional
     public void deleteTask(Long id) {
-        Task task = taskRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Task", id));
+        Task task = findTaskOrThrow(id);
         taskRepository.delete(task);
         log.info("Deleted task id={}", id);
     }
 
+    /** Loads the task AND its user in one query (see TaskRepository). */
     private Task findTaskOrThrow(Long id) {
         return taskRepository.findByIdWithUser(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Task", id));

@@ -8,7 +8,7 @@ This is the Mini Project 1 submission.
 | API base URL | `http://localhost:8081/api/v1` |
 | Swagger UI (try every endpoint in the browser) | http://localhost:8081/swagger-ui.html |
 | Health check | http://localhost:8081/actuator/health |
-| Postman collection (49 requests in 6 folders, 185 automatic checks) | [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json) |
+| Postman collection (48 requests in 6 folders, 180 automatic checks) | [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json) |
 
 ---
 
@@ -47,7 +47,7 @@ On startup, **Flyway** creates the tables automatically from `src/main/resources
 | 5. Delete & Cleanup | Deletes everything the run created |
 | 6. Health & API Docs | Health check and the OpenAPI spec |
 
-Click the collection → **Run** to run all 49 requests (185 checks). Or send them one by one from the top: ids and versions are saved from each response and used by the next request automatically. Every request has a short description of what it shows and the expected status code.
+Click the collection → **Run** to run all 48 requests (180 checks). Or send them one by one from the top: ids and versions are saved from each response and used by the next request automatically. Every request has a short description of what it shows and the expected status code.
 
 ---
 

@@ -110,13 +110,15 @@ class TaskServiceTest {
     }
 
     @Test
-    void updateTaskStatus_toSameStatus_doesNotSave() {
-        Task stored = withId(newTask(), 10L, 0L); // already TODO
+    void updateTaskStatus_changesOnlyTheStatus() {
+        Task stored = withId(newTask(), 10L, 0L);
         when(taskRepository.findByIdWithUser(10L)).thenReturn(Optional.of(stored));
+        when(taskRepository.saveAndFlush(stored)).thenReturn(stored);
 
-        taskService.updateTaskStatus(10L, TaskStatus.TODO);
+        TaskResponse response = taskService.updateTaskStatus(10L, TaskStatus.DONE);
 
-        verify(taskRepository, never()).saveAndFlush(any());
+        assertThat(response.status()).isEqualTo(TaskStatus.DONE);
+        assertThat(response.title()).isEqualTo("Write tests");
     }
 
     @Test

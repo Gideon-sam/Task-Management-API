@@ -49,11 +49,10 @@ class UserControllerTest {
     }
 
     @Test
-    void getUser_withNegativeId_returns400() throws Exception {
-        mockMvc.perform(get("/api/v1/users/-5"))
+    void getUser_withTextId_returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/users/abc"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("id"));
+                .andExpect(jsonPath("$.errorCode").value("INVALID_PARAMETER"));
     }
 
     @Test

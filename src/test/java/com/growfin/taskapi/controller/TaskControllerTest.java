@@ -46,7 +46,7 @@ class TaskControllerTest {
                                 { "title": "Write tests", "userId": 1 }
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", "http://localhost/api/v1/tasks/10"))
+                .andExpect(header().string("Location", "/api/v1/tasks/10"))
                 .andExpect(jsonPath("$.id").value(10))
                 .andExpect(jsonPath("$.user.name").value("Asha"));
     }

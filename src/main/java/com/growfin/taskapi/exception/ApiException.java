@@ -3,14 +3,14 @@ package com.growfin.taskapi.exception;
 import org.springframework.http.HttpStatus;
 
 /**
- * Parent of all exceptions our own code throws on purpose.
+ * Parent class of the exceptions our own code throws on purpose
+ * (ResourceNotFoundException, DuplicateResourceException, ...).
  * <p>
- * Each subclass decides its HTTP status and error code, so the
- * GlobalExceptionHandler needs only ONE method for all of them, and adding
- * a new error type never requires touching the handler.
+ * Each child class says which HTTP status and error code it means, so
+ * GlobalExceptionHandler needs only ONE method to handle all of them.
  * <p>
- * It extends RuntimeException (unchecked), so services don't need
- * "throws" clauses, and Spring rolls back the transaction automatically.
+ * It extends RuntimeException, so methods don't need "throws" clauses,
+ * and Spring rolls back the database transaction automatically.
  */
 public abstract class ApiException extends RuntimeException {
 

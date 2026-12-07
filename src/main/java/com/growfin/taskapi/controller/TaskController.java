@@ -8,14 +8,7 @@ import com.growfin.taskapi.dto.response.TaskResponse;
 import com.growfin.taskapi.entity.TaskPriority;
 import com.growfin.taskapi.entity.TaskStatus;
 import com.growfin.taskapi.service.TaskService;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -31,14 +24,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
 
-/** HTTP endpoints for tasks, including search by status / user / priority / title. */
+/**
+ * HTTP endpoints for tasks.
+ * <p>
+ * A controller only does the HTTP part: read the request, call the service,
+ * return the response with the right status code. All rules are in TaskService.
+ * If anything goes wrong, the service throws an exception and
+ * GlobalExceptionHandler turns it into an error response.
+ */
 @RestController
 @RequestMapping("/api/v1/tasks")
-@Tag(name = "Tasks", description = "Create, read, update, delete and search tasks")
 public class TaskController {
 
     private final TaskService taskService;
@@ -47,78 +45,51 @@ public class TaskController {
         this.taskService = taskService;
     }
 
+    /** POST /api/v1/tasks : create a task. Returns 201 Created and a Location header. */
     @PostMapping
-    @Operation(summary = "Create a task for a user")
-    @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Task created; Location header points to it"),
-            @ApiResponse(responseCode = "400", description = "Invalid input"),
-            @ApiResponse(responseCode = "404", description = "The user in userId does not exist")
-    })
     public ResponseEntity<TaskResponse> createTask(@Valid @RequestBody CreateTaskRequest request) {
         TaskResponse created = taskService.createTask(request);
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}").buildAndExpand(created.id()).toUri();
+        URI location = URI.create("/api/v1/tasks/" + created.id());
         return ResponseEntity.created(location).body(created);
     }
 
+    /**
+     * GET /api/v1/tasks : search tasks. Every filter is optional, and they can be combined:
+     * /api/v1/tasks?status=DONE&priority=HIGH&userId=1&search=demo&page=0&size=20&sort=dueDate,asc
+     */
     @GetMapping
-    @Operation(summary = "Search tasks (paginated)",
-            description = "All filters are optional and can be combined, e.g. ?status=TODO&userId=1&sort=dueDate,asc")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "A page of matching tasks"),
-            @ApiResponse(responseCode = "400", description = "Invalid filter value or sort field")
-    })
     public PageResponse<TaskResponse> searchTasks(
-            @Parameter(description = "Filter by status") @RequestParam(required = false) TaskStatus status,
-            @Parameter(description = "Filter by priority") @RequestParam(required = false) TaskPriority priority,
-            @Parameter(description = "Filter by assigned user id") @RequestParam(required = false) @Positive Long userId,
-            @Parameter(description = "Case-insensitive text the title must contain")
-            @RequestParam(required = false) @Size(max = 100) String search,
+            @RequestParam(required = false) TaskStatus status,
+            @RequestParam(required = false) TaskPriority priority,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) String search,
+            // page, size and sort come from the URL. Default: newest first.
+            // (@ParameterObject only makes Swagger show them as 3 separate fields.)
             @ParameterObject @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return taskService.searchTasks(status, priority, userId, search, pageable);
     }
 
+    /** GET /api/v1/tasks/{id} : one task (404 if it doesn't exist). */
     @GetMapping("/{id}")
-    @Operation(summary = "Get a task by id")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "The task"),
-            @ApiResponse(responseCode = "404", description = "Task not found")
-    })
-    public TaskResponse getTask(@PathVariable @Positive Long id) {
+    public TaskResponse getTask(@PathVariable Long id) {
         return taskService.getTask(id);
     }
 
+    /** PUT /api/v1/tasks/{id} : replace the whole task. Send the version from your last GET. */
     @PutMapping("/{id}")
-    @Operation(summary = "Replace a task", description = "Send the version from your last GET.")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Task updated"),
-            @ApiResponse(responseCode = "400", description = "Invalid input"),
-            @ApiResponse(responseCode = "404", description = "Task or user not found"),
-            @ApiResponse(responseCode = "409", description = "Version is out of date")
-    })
-    public TaskResponse updateTask(@PathVariable @Positive Long id, @Valid @RequestBody UpdateTaskRequest request) {
+    public TaskResponse updateTask(@PathVariable Long id, @Valid @RequestBody UpdateTaskRequest request) {
         return taskService.updateTask(id, request);
     }
 
+    /** PATCH /api/v1/tasks/{id}/status : change only the status. */
     @PatchMapping("/{id}/status")
-    @Operation(summary = "Change only the status of a task")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Status updated"),
-            @ApiResponse(responseCode = "400", description = "Invalid status"),
-            @ApiResponse(responseCode = "404", description = "Task not found")
-    })
-    public TaskResponse updateTaskStatus(@PathVariable @Positive Long id,
-                                         @Valid @RequestBody UpdateTaskStatusRequest request) {
+    public TaskResponse updateTaskStatus(@PathVariable Long id, @Valid @RequestBody UpdateTaskStatusRequest request) {
         return taskService.updateTaskStatus(id, request.status());
     }
 
+    /** DELETE /api/v1/tasks/{id} : returns 204 No Content (success, empty body). */
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete a task")
-    @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Task deleted"),
-            @ApiResponse(responseCode = "404", description = "Task not found")
-    })
-    public ResponseEntity<Void> deleteTask(@PathVariable @Positive Long id) {
+    public ResponseEntity<Void> deleteTask(@PathVariable Long id) {
         taskService.deleteTask(id);
         return ResponseEntity.noContent().build();
     }
