@@ -8,7 +8,7 @@ This is the Mini Project 1 submission.
 | API base URL | `http://localhost:8081/api/v1` |
 | Swagger UI (try every endpoint in the browser) | http://localhost:8081/swagger-ui.html |
 | Health check | http://localhost:8081/actuator/health |
-| Postman collection (37 requests, 81 automatic checks) | [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json) |
+| Postman collection (38 requests, 84 automatic checks) | [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json) |
 
 ---
 
@@ -34,7 +34,7 @@ $env:DB_URL="jdbc:postgresql://localhost:5432/taskmanager_v1"; $env:DB_PASSWORD=
 
 On startup, **Flyway** creates the tables automatically from `src/main/resources/db/migration/V1__create_users_and_tasks.sql`.
 
-**Run the tests:** `mvn test` runs 22 tests and needs no database. Coverage report: `mvn verify`, then open `target/site/jacoco/index.html`.
+**Run the tests:** `mvn test` runs 27 tests and needs no database. Coverage report: `mvn verify`, then open `target/site/jacoco/index.html`.
 
 **Run the Postman collection:** import the JSON file into Postman, then right-click the collection and choose **Run**. It creates its own data, checks every endpoint and every error case, then deletes what it created.
 

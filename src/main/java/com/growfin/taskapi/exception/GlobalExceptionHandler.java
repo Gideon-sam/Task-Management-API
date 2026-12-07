@@ -92,18 +92,27 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, message, request, fieldErrors);
     }
 
-    /** A rule on a path or query parameter failed, e.g. @Positive on {id} with id = -5. */
+    /**
+     * A rule on a path, query or header parameter failed, e.g. @Positive on {id} with id = -5.
+     * <p>
+     * Note: when a method has such a rule (like PUT /users/{id} with @Positive id), Spring
+     * checks the @Valid body in the same step and reports body errors here too. A body
+     * error is a FieldError, so we use its field name ("email") instead of the
+     * parameter name ("request").
+     */
     @ExceptionHandler(HandlerMethodValidationException.class)
     public ResponseEntity<ErrorResponse> handleParameterValidation(HandlerMethodValidationException ex,
                                                                    HttpServletRequest request) {
         List<ErrorResponse.FieldErrorDetail> fieldErrors = new ArrayList<>();
         ex.getParameterValidationResults().forEach(result -> {
             String parameterName = result.getMethodParameter().getParameterName();
-            result.getResolvableErrors().forEach(error ->
-                    fieldErrors.add(new ErrorResponse.FieldErrorDetail(parameterName, error.getDefaultMessage())));
+            result.getResolvableErrors().forEach(error -> {
+                String name = (error instanceof FieldError fieldError) ? fieldError.getField() : parameterName;
+                fieldErrors.add(new ErrorResponse.FieldErrorDetail(name, error.getDefaultMessage()));
+            });
         });
 
-        String message = "Request has " + fieldErrors.size() + " invalid parameter(s)";
+        String message = "Request has " + fieldErrors.size() + " invalid field(s)";
         log.warn("{} {} -> 400 {}: {}", request.getMethod(), request.getRequestURI(), message, fieldErrors);
         return buildResponse(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, message, request, fieldErrors);
     }
