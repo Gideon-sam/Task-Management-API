@@ -100,12 +100,24 @@ class UserServiceTest {
     void updateUser_whenEmailTakenByAnotherUser_throwsDuplicate() {
         User stored = withId(new User("Asha", "asha@example.com"), 1L, 0L);
         when(userRepository.findById(1L)).thenReturn(Optional.of(stored));
-        when(userRepository.existsByEmailAndIdNot("ravi@example.com", 1L)).thenReturn(true);
+        when(userRepository.existsByEmail("ravi@example.com")).thenReturn(true);
 
         UpdateUserRequest request = new UpdateUserRequest("Asha", "ravi@example.com", 0L);
 
         assertThatThrownBy(() -> userService.updateUser(1L, request))
                 .isInstanceOf(DuplicateResourceException.class);
+    }
+
+    @Test
+    void updateUser_keepingOwnEmail_doesNotCheckForDuplicates() {
+        User stored = withId(new User("Asha", "asha@example.com"), 1L, 0L);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(stored));
+        when(userRepository.saveAndFlush(stored)).thenReturn(stored);
+
+        userService.updateUser(1L, new UpdateUserRequest("Asha Kumar", "ASHA@example.com", 0L));
+
+        verify(userRepository, never()).existsByEmail(any());
+        assertThat(stored.getName()).isEqualTo("Asha Kumar");
     }
 
     @Test

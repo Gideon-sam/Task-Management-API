@@ -83,8 +83,10 @@ public class UserService {
             throw new VersionConflictException("User", id, request.version(), user.getVersion());
         }
 
+        // Only a NEW email can clash with another user. Keeping your own email is always fine.
         String email = normalizeEmail(request.email());
-        if (userRepository.existsByEmailAndIdNot(email, id)) {
+        boolean emailChanged = !email.equals(user.getEmail());
+        if (emailChanged && userRepository.existsByEmail(email)) {
             throw new DuplicateResourceException("A user with email '" + email + "' already exists");
         }
 
