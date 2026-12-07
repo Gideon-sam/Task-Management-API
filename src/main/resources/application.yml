@@ -52,6 +52,11 @@ server:
   error:
     include-stacktrace: never    # never leak stack traces to clients
 
+app:
+  cors:
+    # Browser apps allowed to call this API (comma-separated). React dev servers by default.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+
 management:
   endpoints:
     web:
