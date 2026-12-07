@@ -5,12 +5,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -52,6 +54,7 @@ import java.util.List;
  *  409 VERSION_CONFLICT        someone else updated the resource first
  *  409 RESOURCE_IN_USE         deleting a user who still owns tasks
  *  409 DATA_INTEGRITY_VIOLATION database constraint blocked the change
+ *  503 SERVICE_UNAVAILABLE     the database is down; retry later
  *  500 INTERNAL_ERROR          a bug; details are logged, never sent to the client
  * </pre>
  */
@@ -206,7 +209,24 @@ public class GlobalExceptionHandler {
     }
 
     // ------------------------------------------------------------------
-    // 5. Anything else is a bug (500)
+    // 5. The database is down or unreachable (503)
+    // ------------------------------------------------------------------
+
+    /**
+     * Not a bug in our code and not the client's fault: a dependency is down.
+     * 503 tells clients and load balancers "try again later".
+     * CannotCreateTransactionException = could not get a DB connection to start a transaction.
+     * DataAccessResourceFailureException = the connection broke while talking to the DB.
+     */
+    @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
+    public ResponseEntity<ErrorResponse> handleDatabaseDown(Exception ex, HttpServletRequest request) {
+        log.error("{} {} -> 503 database unavailable: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        String message = "The service is temporarily unavailable. Please retry in a few seconds.";
+        return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, message, request);
+    }
+
+    // ------------------------------------------------------------------
+    // 6. Anything else is a bug (500)
     // ------------------------------------------------------------------
 
     /**

@@ -113,6 +113,7 @@ Every error has the **same JSON shape**, so a frontend needs only one piece of e
 | 409 | `DUPLICATE_RESOURCE` | The email is already used |
 | 409 | `VERSION_CONFLICT` | Someone else updated the record since you read it |
 | 409 | `RESOURCE_IN_USE` | Deleting a user who still has tasks |
+| 503 | `SERVICE_UNAVAILABLE` | The database is down. Retry later |
 | 500 | `INTERNAL_ERROR` | A bug. The stack trace goes to the server log only, never to the client |
 
 `requestId` is also in the `X-Request-Id` response header and in **every log line** of that request. Given a requestId, you can find the full story in the logs.
