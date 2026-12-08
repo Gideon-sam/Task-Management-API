@@ -132,7 +132,7 @@ class TaskServiceTest {
 
     @Test
     void getTasksOfUser_whenUserMissing_throwsNotFound() {
-        when(userRepository.existsById(99L)).thenReturn(false);
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> taskService.getTasksOfUser(99L, null, PageRequest.of(0, 20)))
                 .isInstanceOf(ResourceNotFoundException.class);
