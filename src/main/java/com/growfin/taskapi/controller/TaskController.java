@@ -3,16 +3,11 @@ package com.growfin.taskapi.controller;
 import com.growfin.taskapi.dto.request.CreateTaskRequest;
 import com.growfin.taskapi.dto.request.UpdateTaskRequest;
 import com.growfin.taskapi.dto.request.UpdateTaskStatusRequest;
-import com.growfin.taskapi.dto.response.PageResponse;
 import com.growfin.taskapi.dto.response.TaskResponse;
 import com.growfin.taskapi.entity.TaskPriority;
 import com.growfin.taskapi.entity.TaskStatus;
 import com.growfin.taskapi.service.TaskService;
 import jakarta.validation.Valid;
-import org.springdoc.core.annotations.ParameterObject;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,14 +21,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * HTTP endpoints for tasks.
  * <p>
  * A controller only does the HTTP part: read the request, call the service,
  * return the response with the right status code. All rules are in TaskService.
- * If anything goes wrong, the service throws an exception and
- * GlobalExceptionHandler turns it into an error response.
  */
 @RestController
 @RequestMapping("/api/v1/tasks")
@@ -54,19 +48,15 @@ public class TaskController {
     }
 
     /**
-     * GET /api/v1/tasks : search tasks. Every filter is optional, and they can be combined:
-     * /api/v1/tasks?status=DONE&priority=HIGH&userId=1&search=demo&page=0&size=20&sort=dueDate,asc
+     * GET /api/v1/tasks : search tasks. Every filter is optional and they can be combined,
+     * e.g. /api/v1/tasks?status=DONE&priority=HIGH&userId=1&search=demo
      */
     @GetMapping
-    public PageResponse<TaskResponse> searchTasks(
-            @RequestParam(required = false) TaskStatus status,
-            @RequestParam(required = false) TaskPriority priority,
-            @RequestParam(required = false) Long userId,
-            @RequestParam(required = false) String search,
-            // page, size and sort come from the URL. Default: newest first.
-            // (@ParameterObject only makes Swagger show them as 3 separate fields.)
-            @ParameterObject @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return taskService.searchTasks(status, priority, userId, search, pageable);
+    public List<TaskResponse> searchTasks(@RequestParam(required = false) TaskStatus status,
+                                          @RequestParam(required = false) TaskPriority priority,
+                                          @RequestParam(required = false) Long userId,
+                                          @RequestParam(required = false) String search) {
+        return taskService.searchTasks(status, priority, userId, search);
     }
 
     /** GET /api/v1/tasks/{id} : one task (404 if it doesn't exist). */

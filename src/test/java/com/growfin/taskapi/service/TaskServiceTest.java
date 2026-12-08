@@ -7,7 +7,6 @@ import com.growfin.taskapi.entity.Task;
 import com.growfin.taskapi.entity.TaskPriority;
 import com.growfin.taskapi.entity.TaskStatus;
 import com.growfin.taskapi.entity.User;
-import com.growfin.taskapi.exception.InvalidRequestException;
 import com.growfin.taskapi.exception.ResourceNotFoundException;
 import com.growfin.taskapi.exception.VersionConflictException;
 import com.growfin.taskapi.repository.TaskRepository;
@@ -17,11 +16,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -122,19 +120,21 @@ class TaskServiceTest {
     }
 
     @Test
-    void searchTasks_withUnknownSortField_throwsInvalidRequest() {
-        PageRequest pageable = PageRequest.of(0, 20, Sort.by("password"));
+    void searchTasks_withoutSearchText_searchesWithEmptyTextAndReturnsList() {
+        Task stored = withId(newTask(), 10L, 0L);
+        when(taskRepository.search(TaskStatus.TODO, null, 1L, "")).thenReturn(List.of(stored));
 
-        assertThatThrownBy(() -> taskService.searchTasks(null, null, null, null, pageable))
-                .isInstanceOf(InvalidRequestException.class)
-                .hasMessageContaining("password");
+        List<TaskResponse> result = taskService.searchTasks(TaskStatus.TODO, null, 1L, null);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).title()).isEqualTo("Write tests");
     }
 
     @Test
     void getTasksOfUser_whenUserMissing_throwsNotFound() {
         when(userRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> taskService.getTasksOfUser(99L, null, PageRequest.of(0, 20)))
+        assertThatThrownBy(() -> taskService.getTasksOfUser(99L, null))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 

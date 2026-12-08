@@ -3,38 +3,36 @@ package com.growfin.taskapi.repository;
 import com.growfin.taskapi.entity.Task;
 import com.growfin.taskapi.entity.TaskPriority;
 import com.growfin.taskapi.entity.TaskStatus;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
  * Database access for tasks.
  * <p>
- * <b>Why "JOIN FETCH t.user"?</b> A task's user is LAZY. If we loaded 20 tasks
- * and then read each task's user name, Hibernate would run 1 query for the
- * tasks + 20 more for the users = 21 queries (the "N+1 problem").
- * JOIN FETCH loads the users in the SAME query, so it is always 1 query.
+ * Why "JOIN FETCH t.user"? It loads each task together with its user in ONE
+ * SQL query. Without it, Hibernate would run 1 query for the tasks plus 1 more
+ * query per task for its user (the "N+1 problem").
  */
 public interface TaskRepository extends JpaRepository<Task, Long> {
 
-  @Query("""
-      SELECT t FROM Task t JOIN FETCH t.user
-      WHERE (:status IS NULL OR t.status = :status)
-        AND (:priority IS NULL OR t.priority = :priority)
-        AND (:userId IS NULL OR t.user.id = :userId)
-        AND LOWER(t.title) LIKE LOWER(CONCAT('%', :search, '%'))
-      """)
-  Page<Task> search(TaskStatus status, TaskPriority priority, Long userId, String search, Pageable pageable);
+    /** Search tasks. A filter that is null is ignored ("(:status IS NULL OR ...)" is then true). */
+    @Query("""
+            SELECT t FROM Task t JOIN FETCH t.user
+            WHERE (:status IS NULL OR t.status = :status)
+              AND (:priority IS NULL OR t.priority = :priority)
+              AND (:userId IS NULL OR t.user.id = :userId)
+              AND LOWER(t.title) LIKE LOWER(CONCAT('%', :search, '%'))
+            ORDER BY t.id
+            """)
+    List<Task> search(TaskStatus status, TaskPriority priority, Long userId, String search);
 
-  /** Load one task together with its user in a single query. */
-  // N+1 query optimization
-  @Query("SELECT t FROM Task t JOIN FETCH t.user WHERE t.id = :id")
-  Optional<Task> findByIdWithUser(Long id);
+    /** Load one task together with its user in one query. */
+    @Query("SELECT t FROM Task t JOIN FETCH t.user WHERE t.id = :id")
+    Optional<Task> findByIdWithUser(Long id);
 
-  /** Used before deleting a user: does the user still own any task? */
-  // check before deleting
-  boolean existsByUserId(Long userId);
+    /** Does this user still own any task? (checked before deleting a user) */
+    boolean existsByUserId(Long userId);
 }

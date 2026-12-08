@@ -8,7 +8,7 @@ Submission for *Mini Project 1* of the intern training programme.
 | **Base URL** | `http://localhost:8081/api/v1` |
 | **Swagger UI** | http://localhost:8081/swagger-ui.html |
 | **Health check** | http://localhost:8081/actuator/health |
-| **Postman collection** | [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json) — 48 requests, 180 automatic checks |
+| **Postman collection** | [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json) — 46 requests, 171 automatic checks |
 
 ## Contents
 
@@ -28,7 +28,7 @@ Submission for *Mini Project 1* of the intern training programme.
 
 - **Full CRUD** for users and tasks — 12 REST endpoints.
 - **Many-to-one relationship**: every task belongs to exactly one user; tasks can be reassigned.
-- **Search** tasks by status, priority, user and title text, with **pagination** and **sorting**.
+- **Search** tasks by status, priority, user and title text (filters can be combined).
 - **Validation** of every request, with every invalid field reported at once.
 - **One consistent error format** for every error, with the correct HTTP status code (400, 404, 405, 409, 415, 500, 503).
 - **Optimistic locking**: two people can't silently overwrite each other's changes.
@@ -99,7 +99,7 @@ $env:DB_URL="jdbc:postgresql://localhost:5432/taskmanager_v1"; $env:DB_PASSWORD=
 ### Postman (recommended)
 
 1. In Postman, click **Import** and select [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json).
-2. Click the collection, then **Run**. All **48 requests** run in order and **180 checks** should pass.
+2. Click the collection, then **Run**. All **46 requests** run in order and **171 checks** should pass.
 
 You can also send the requests one by one from the top. Ids and versions from each response are stored automatically and used by the next request. Every request has a description of what it demonstrates and the expected status code.
 
@@ -107,7 +107,7 @@ You can also send the requests one by one from the top. Ids and versions from ea
 |---|---|
 | 1. Users | Create (first request: *Gideon Samuel*), get, list, update |
 | 2. Tasks | Create, get, update (PUT), change status (PATCH), reassign to another user |
-| 3. Search & Filter | Filter by status, user, priority and title; pagination, sorting, maximum page size |
+| 3. Search & Filter | Filter by status, user, priority and title text; tasks of one user |
 | 4. Error Handling | One sub-folder per status code: 400, 404, 405 / 415, 409 |
 | 5. Delete & Cleanup | Deletes everything the run created, so it can be run again |
 | 6. Health & API Docs | Health check and the OpenAPI specification |
@@ -140,13 +140,13 @@ mvn test
 | # | Method | Path | Description | Success | Possible errors |
 |---|---|---|---|---|---|
 | 1 | `POST` | `/api/v1/users` | Create a user | `201` + `Location` | 400, 409 email used |
-| 2 | `GET` | `/api/v1/users` | List users (paginated) | `200` | 400 bad sort field |
+| 2 | `GET` | `/api/v1/users` | List all users | `200` | — |
 | 3 | `GET` | `/api/v1/users/{id}` | Get one user | `200` | 404 |
 | 4 | `PUT` | `/api/v1/users/{id}` | Update a user | `200` | 400, 404, 409 |
 | 5 | `DELETE` | `/api/v1/users/{id}` | Delete a user | `204` | 404, 409 user has tasks |
 | 6 | `GET` | `/api/v1/users/{id}/tasks` | Tasks of one user | `200` | 400 bad filter, 404 user not found |
 | 7 | `POST` | `/api/v1/tasks` | Create a task | `201` + `Location` | 400, 404 user not found |
-| 8 | `GET` | `/api/v1/tasks` | Search tasks (paginated) | `200` | 400 bad filter or sort |
+| 8 | `GET` | `/api/v1/tasks` | Search tasks | `200` | 400 bad filter value |
 | 9 | `GET` | `/api/v1/tasks/{id}` | Get one task | `200` | 404 |
 | 10 | `PUT` | `/api/v1/tasks/{id}` | Update (or reassign) a task | `200` | 400, 404, 409 |
 | 11 | `PATCH` | `/api/v1/tasks/{id}/status` | Change only the status | `200` | 400, 404 |
@@ -154,7 +154,7 @@ mvn test
 
 A non-numeric id such as `/api/v1/tasks/abc` returns `400`.
 
-### Search, pagination and sorting
+### Search
 
 All parameters are optional and can be combined.
 
@@ -164,13 +164,10 @@ All parameters are optional and can be combined.
 | `priority` | `HIGH` | `LOW`, `MEDIUM` or `HIGH` |
 | `userId` | `3` | Tasks assigned to this user |
 | `search` | `demo` | Title contains this text (upper/lower case ignored) |
-| `page` | `0` | Page number, starting at 0 |
-| `size` | `20` | Items per page (default 20, maximum 100) |
-| `sort` | `dueDate,asc` | Sort field and direction |
 
-Example: `GET /api/v1/tasks?status=TODO&userId=3&search=demo&sort=dueDate,asc` returns user 3's TODO tasks whose title contains "demo", earliest due date first.
+Example: `GET /api/v1/tasks?status=TODO&userId=3&search=demo` returns user 3's TODO tasks whose title contains "demo".
 
-Sortable fields — users: `id`, `name`, `email`, `createdAt`, `updatedAt`; tasks: `id`, `title`, `status`, `dueDate`, `createdAt`, `updatedAt`.
+List endpoints return a plain JSON array, ordered by id: `[ { ...task... }, { ...task... } ]`.
 
 ### Request bodies
 
@@ -220,12 +217,6 @@ Location: /api/v1/tasks/7
 }
 ```
 
-Paginated responses have this shape:
-
-```json
-{ "content": [ ... ], "page": 0, "size": 20, "totalElements": 42, "totalPages": 3, "first": true, "last": false }
-```
-
 ---
 
 ## 5. Error handling
@@ -252,7 +243,7 @@ Every error has the **same JSON format**, so a client needs only one piece of er
 |---|---|---|
 | 400 | `VALIDATION_FAILED` | A body field breaks a rule (blank title, invalid email, due date in the past) |
 | 400 | `MALFORMED_REQUEST` | The body is not valid JSON, or has an unknown value such as `"status": "FINISHED"` |
-| 400 | `INVALID_PARAMETER` | A wrong value in the URL: `/tasks/abc`, `?status=FINISHED`, `?sort=password` |
+| 400 | `INVALID_PARAMETER` | A wrong value in the URL: `/tasks/abc`, `?status=FINISHED` |
 | 404 | `RESOURCE_NOT_FOUND` | The user or task id does not exist |
 | 404 | `ENDPOINT_NOT_FOUND` | The URL does not exist |
 | 405 | `METHOD_NOT_ALLOWED` | The HTTP method is not supported on this URL (e.g. `PATCH /users`) |
@@ -360,8 +351,7 @@ v1-task-api/
     │   │   └── TaskController.java
     │   ├── service/                     business rules and transactions
     │   │   ├── UserService.java
-    │   │   ├── TaskService.java
-    │   │   └── SortValidator.java       allowed sort fields
+    │   │   └── TaskService.java
     │   ├── repository/                  database access
     │   │   ├── UserRepository.java
     │   │   └── TaskRepository.java      search query (JOIN FETCH, no N+1)
@@ -390,9 +380,8 @@ v1-task-api/
 | **DTOs instead of entities in the API** | The API stays stable when the database changes; clients can't set fields like `id` or `version`; no lazy-loading or endless-JSON problems. |
 | **Validation on DTOs + one global exception handler** | Bad input is rejected before any business code runs, and every error has the same format and the right status code. |
 | **Optimistic locking (`version`)** | If two people edit the same record, the second gets `409` instead of silently overwriting the first. No database locks are held. |
-| **`JOIN FETCH` in task queries** | A page of 20 tasks with their user names needs 1 query, not 21 (avoids the N+1 problem). |
-| **Pagination everywhere, maximum 100 per page** | No request can load an entire table into memory. |
-| **Sort allow-list** | `?sort=password` returns a clear `400` instead of a database error. |
+| **`JOIN FETCH` in task queries** | Listing 20 tasks with their user names needs 1 query, not 21 (avoids the N+1 problem). |
+| **No pagination yet (planned)** | Lists are returned as plain arrays to keep Version 1 simple. Pagination is the next step when data grows (Version 2 already has it). |
 | **`@Transactional` on every method that changes data** | Create, update and delete are all-or-nothing: if anything fails, nothing is saved. |
 | **Delete user with tasks → `409`, not cascade** | Deleting a user must never silently delete their work. |
 | **Flyway + `ddl-auto: validate`** | The schema is versioned SQL that can be reviewed; the app refuses to start if code and tables disagree. |

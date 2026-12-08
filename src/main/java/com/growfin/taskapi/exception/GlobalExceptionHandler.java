@@ -61,11 +61,6 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.CONFLICT, ErrorCode.RESOURCE_IN_USE, ex.getMessage(), request);
     }
 
-    @ExceptionHandler(InvalidRequestException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidRequest(InvalidRequestException ex, HttpServletRequest request) {
-        return buildError(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PARAMETER, ex.getMessage(), request);
-    }
-
     // ----- 400: bad input from the client -----
 
     /** @Valid found invalid fields in the body. Every invalid field is listed. */

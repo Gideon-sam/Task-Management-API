@@ -2,17 +2,12 @@ package com.growfin.taskapi.controller;
 
 import com.growfin.taskapi.dto.request.CreateUserRequest;
 import com.growfin.taskapi.dto.request.UpdateUserRequest;
-import com.growfin.taskapi.dto.response.PageResponse;
 import com.growfin.taskapi.dto.response.TaskResponse;
 import com.growfin.taskapi.dto.response.UserResponse;
 import com.growfin.taskapi.entity.TaskStatus;
 import com.growfin.taskapi.service.TaskService;
 import com.growfin.taskapi.service.UserService;
 import jakarta.validation.Valid;
-import org.springdoc.core.annotations.ParameterObject;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * HTTP endpoints for users.
@@ -52,11 +48,10 @@ public class UserController {
         return ResponseEntity.created(location).body(created);
     }
 
-    /** GET /api/v1/users?page=0&size=20&sort=name,asc : one page of users. */
+    /** GET /api/v1/users : all users. */
     @GetMapping
-    public PageResponse<UserResponse> listUsers(
-            @ParameterObject @PageableDefault(sort = "id", direction = Sort.Direction.ASC) Pageable pageable) {
-        return userService.listUsers(pageable);
+    public List<UserResponse> listUsers() {
+        return userService.listUsers();
     }
 
     /** GET /api/v1/users/{id} : one user (404 if it doesn't exist). */
@@ -78,12 +73,10 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
-    /** GET /api/v1/users/{id}/tasks?status=DONE : the tasks of one user. */
+    /** GET /api/v1/users/{id}/tasks?status=DONE : the tasks of one user (status is optional). */
     @GetMapping("/{id}/tasks")
-    public PageResponse<TaskResponse> getTasksOfUser(
-            @PathVariable Long id,
-            @RequestParam(required = false) TaskStatus status,
-            @ParameterObject @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return taskService.getTasksOfUser(id, status, pageable);
+    public List<TaskResponse> getTasksOfUser(@PathVariable Long id,
+                                             @RequestParam(required = false) TaskStatus status) {
+        return taskService.getTasksOfUser(id, status);
     }
 }

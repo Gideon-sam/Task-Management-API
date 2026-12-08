@@ -2,7 +2,6 @@ package com.growfin.taskapi.service;
 
 import com.growfin.taskapi.dto.request.CreateTaskRequest;
 import com.growfin.taskapi.dto.request.UpdateTaskRequest;
-import com.growfin.taskapi.dto.response.PageResponse;
 import com.growfin.taskapi.dto.response.TaskResponse;
 import com.growfin.taskapi.entity.Task;
 import com.growfin.taskapi.entity.TaskPriority;
@@ -13,13 +12,12 @@ import com.growfin.taskapi.exception.VersionConflictException;
 import com.growfin.taskapi.mapper.TaskMapper;
 import com.growfin.taskapi.repository.TaskRepository;
 import com.growfin.taskapi.repository.UserRepository;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Business rules for tasks.
@@ -29,9 +27,6 @@ import java.util.Set;
  */
 @Service
 public class TaskService {
-
-    /** Fields a client may sort by, e.g. ?sort=dueDate,asc */
-    private static final Set<String> SORTABLE_FIELDS = Set.of("id", "title", "status", "dueDate", "createdAt", "updatedAt");
 
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
@@ -68,25 +63,26 @@ public class TaskService {
     }
 
     /** Search tasks. Every filter is optional (null = no filter). */
-    public PageResponse<TaskResponse> searchTasks(TaskStatus status, TaskPriority priority, Long userId,
-                                                  String search, Pageable pageable) {
-        SortValidator.validate(pageable, SORTABLE_FIELDS);
-
+    public List<TaskResponse> searchTasks(TaskStatus status, TaskPriority priority, Long userId, String search) {
         // No search text = match every title.
         String searchText = "";
         if (search != null) {
             searchText = search.trim();
         }
 
-        Page<Task> tasks = taskRepository.search(status, priority, userId, searchText, pageable);
-        Page<TaskResponse> page = tasks.map(task -> TaskMapper.toResponse(task));
-        return PageResponse.from(page);
+        List<Task> tasks = taskRepository.search(status, priority, userId, searchText);
+
+        List<TaskResponse> result = new ArrayList<>();
+        for (Task task : tasks) {
+            result.add(TaskMapper.toResponse(task));
+        }
+        return result;
     }
 
     /** Get the tasks of one user (404 if the user doesn't exist). */
-    public PageResponse<TaskResponse> getTasksOfUser(Long userId, TaskStatus status, Pageable pageable) {
+    public List<TaskResponse> getTasksOfUser(Long userId, TaskStatus status) {
         findUser(userId);
-        return searchTasks(status, null, userId, null, pageable);
+        return searchTasks(status, null, userId, null);
     }
 
     /** Update the whole task. The client must send the version it last read. */

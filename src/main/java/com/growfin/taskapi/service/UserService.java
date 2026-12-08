@@ -2,7 +2,6 @@ package com.growfin.taskapi.service;
 
 import com.growfin.taskapi.dto.request.CreateUserRequest;
 import com.growfin.taskapi.dto.request.UpdateUserRequest;
-import com.growfin.taskapi.dto.response.PageResponse;
 import com.growfin.taskapi.dto.response.UserResponse;
 import com.growfin.taskapi.entity.User;
 import com.growfin.taskapi.exception.DuplicateResourceException;
@@ -13,13 +12,12 @@ import com.growfin.taskapi.mapper.UserMapper;
 import com.growfin.taskapi.repository.TaskRepository;
 import com.growfin.taskapi.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Business rules for users.
@@ -29,9 +27,6 @@ import java.util.Set;
  */
 @Service
 public class UserService {
-
-    /** Fields a client may sort by, e.g. ?sort=name,asc */
-    private static final Set<String> SORTABLE_FIELDS = Set.of("id", "name", "email", "createdAt", "updatedAt");
 
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
@@ -67,13 +62,15 @@ public class UserService {
         return UserMapper.toResponse(user);
     }
 
-    /** Get one page of users. */
-    public PageResponse<UserResponse> listUsers(Pageable pageable) {
-        SortValidator.validate(pageable, SORTABLE_FIELDS);
+    /** Get all users. */
+    public List<UserResponse> listUsers() {
+        List<User> users = userRepository.findAllByOrderByIdAsc();
 
-        Page<User> users = userRepository.findAll(pageable);
-        Page<UserResponse> page = users.map(user -> UserMapper.toResponse(user));
-        return PageResponse.from(page);
+        List<UserResponse> result = new ArrayList<>();
+        for (User user : users) {
+            result.add(UserMapper.toResponse(user));
+        }
+        return result;
     }
 
     /** Update name and email. The client must send the version it last read. */

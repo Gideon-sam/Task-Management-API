@@ -20,7 +20,7 @@ public class OpenApiConfig {
                 .description("""
                         REST API for users and their tasks (Mini Project 1).
 
-                        * Every list endpoint is paginated: `page` (0-based), `size` (max 100), `sort` (e.g. `createdAt,desc`).
+                        * Tasks can be searched by `status`, `priority`, `userId` and title text (`search`).
                         * Every error has the same JSON shape with an `errorCode` and a `requestId`.
                         * PUT requests must send the `version` from the last GET (optimistic locking); \
                         a stale version returns 409.

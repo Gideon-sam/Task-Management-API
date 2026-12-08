@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "6c1f2a0e-5b7d-4e3a-9f12-7a8b9c0d1e2f",
     "name": "Task Management API - V1",
-    "description": "# Task Management API - Version 1\n\nEvery endpoint of the API, organised by feature.\n\n## Before you start\n1. Start the API: `cd v1-task-api` then `mvn spring-boot:run` (it runs on http://localhost:8081).\n2. `baseUrl` is a collection variable (**Variables** tab). Change it if the API runs somewhere else.\n\n## Two ways to use it\n- **Run everything:** click the collection, then **Run**. All requests run top to bottom and every test should pass.\n- **Click through:** send the requests in order, starting with **1. Users > Create user - Gideon Samuel**. Ids and versions from each response are saved automatically and used by the next requests.\n\n## Folders\n| Folder | What it shows |\n|---|---|\n| 1. Users | Create, read, list and update users |\n| 2. Tasks | Create, read, update, change status and reassign tasks |\n| 3. Search & Filter | Filter tasks by status, user, priority and title; pagination and sorting |\n| 4. Error Handling | Every error status code: 400, 404, 405, 409 and 415, all with the same JSON error body |\n| 5. Delete & Cleanup | Deletes everything the run created (skip it to keep the data) |\n| 6. Health & API Docs | Health check and the OpenAPI (Swagger) spec |\n\nAfter **every** request, two checks also run: the response has an `X-Request-Id` header, and every error has the standard error body (`timestamp`, `status`, `error`, `errorCode`, `message`, `path`, `requestId`).",
+    "description": "# Task Management API - Version 1\n\nEvery endpoint of the API, organised by feature.\n\n## Before you start\n1. Start the API: `cd v1-task-api` then `mvn spring-boot:run` (it runs on http://localhost:8081).\n2. `baseUrl` is a collection variable (**Variables** tab). Change it if the API runs somewhere else.\n\n## Two ways to use it\n- **Run everything:** click the collection, then **Run**. All requests run top to bottom and every test should pass.\n- **Click through:** send the requests in order, starting with **1. Users > Create user - Gideon Samuel**. Ids and versions from each response are saved automatically and used by the next requests.\n\n## Folders\n| Folder | What it shows |\n|---|---|\n| 1. Users | Create, read, list and update users |\n| 2. Tasks | Create, read, update, change status and reassign tasks |\n| 3. Search & Filter | Filter tasks by status, user, priority and title text |\n| 4. Error Handling | Every error status code: 400, 404, 405, 409 and 415, all with the same JSON error body |\n| 5. Delete & Cleanup | Deletes everything the run created (skip it to keep the data) |\n| 6. Health & API Docs | Health check and the OpenAPI (Swagger) spec |\n\nAfter **every** request, two checks also run: the response has an `X-Request-Id` header, and every error has the standard error body (`timestamp`, `status`, `error`, `errorCode`, `message`, `path`, `requestId`).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -216,7 +216,7 @@
           }
         },
         {
-          "name": "List users (paginated, newest first)",
+          "name": "List all users",
           "event": [
             {
               "listen": "test",
@@ -224,10 +224,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "const page = pm.response.json();",
-                  "pm.test(\"Has the page fields\", () => pm.expect(page).to.have.keys(\"content\", \"page\", \"size\", \"totalElements\", \"totalPages\", \"first\", \"last\"));",
-                  "pm.test(\"At most 5 users on the page\", () => pm.expect(page.content.length).to.be.at.most(5));",
-                  "pm.test(\"Newest user (Asha) comes first\", () => pm.expect(page.content[0].id).to.eql(Number(pm.collectionVariables.get(\"userId2\"))));"
+                  "const users = pm.response.json();",
+                  "pm.test(\"Response is a list\", () => pm.expect(users).to.be.an(\"array\"));",
+                  "pm.test(\"Contains Gideon and Asha\", () => { const ids = users.map(u => u.id); pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"userId\"))); pm.expect(ids).to.include(Number(pm.collectionVariables.get(\"userId2\"))); });"
                 ]
               }
             }
@@ -236,7 +235,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/users?page=0&size=5&sort=id,desc",
+              "raw": "{{baseUrl}}/api/v1/users",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -244,23 +243,9 @@
                 "api",
                 "v1",
                 "users"
-              ],
-              "query": [
-                {
-                  "key": "page",
-                  "value": "0"
-                },
-                {
-                  "key": "size",
-                  "value": "5"
-                },
-                {
-                  "key": "sort",
-                  "value": "id,desc"
-                }
               ]
             },
-            "description": "Lists users one page at a time.\n\n- `page` starts at 0\n- `size` = users per page (max 100)\n- `sort=id,desc` = newest first\n\n**Expected:** `200 OK` with `content` plus page info (`totalElements`, `totalPages`, `first`, `last`)."
+            "description": "Returns all users as a JSON array, oldest first.\n\n**Expected:** `200 OK` with a list that contains Gideon and Asha."
           }
         },
         {
@@ -644,7 +629,7 @@
     },
     {
       "name": "3. Search & Filter",
-      "description": "Search tasks by status, user, priority and title text, with pagination and sorting. Run **1. Users** and **2. Tasks** first.",
+      "description": "Search tasks by status, user, priority and title text. Filters can be combined. Run **1. Users** and **2. Tasks** first.",
       "item": [
         {
           "name": "Filter tasks by status",
@@ -655,9 +640,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "const page = pm.response.json();",
-                  "pm.test(\"At least one task found\", () => pm.expect(page.totalElements).to.be.at.least(1));",
-                  "pm.test(\"Every task is DONE\", () => page.content.forEach(t => pm.expect(t.status).to.eql(\"DONE\")));"
+                  "const tasks = pm.response.json();",
+                  "pm.test(\"At least one task found\", () => pm.expect(tasks.length).to.be.at.least(1));",
+                  "pm.test(\"Every task is DONE\", () => tasks.forEach(t => pm.expect(t.status).to.eql(\"DONE\")));"
                 ]
               }
             }
@@ -694,9 +679,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "const page = pm.response.json();",
-                  "pm.test(\"Gideon has 2 tasks\", () => pm.expect(page.totalElements).to.eql(2));",
-                  "pm.test(\"Every task belongs to Gideon\", () => page.content.forEach(t => pm.expect(t.user.name).to.eql(\"Gideon Samuel\")));"
+                  "const tasks = pm.response.json();",
+                  "pm.test(\"Gideon has 2 tasks\", () => pm.expect(tasks.length).to.eql(2));",
+                  "pm.test(\"Every task belongs to Gideon\", () => tasks.forEach(t => pm.expect(t.user.name).to.eql(\"Gideon Samuel\")));"
                 ]
               }
             }
@@ -733,8 +718,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "const page = pm.response.json();",
-                  "pm.test(\"Exactly 1 task: Write README\", () => { pm.expect(page.totalElements).to.eql(1); pm.expect(page.content[0].title).to.eql(\"Write README\"); });"
+                  "const tasks = pm.response.json();",
+                  "pm.test(\"Exactly 1 task: Write README\", () => { pm.expect(tasks.length).to.eql(1); pm.expect(tasks[0].title).to.eql(\"Write README\"); });"
                 ]
               }
             }
@@ -775,8 +760,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "const page = pm.response.json();",
-                  "pm.test(\"Exactly 1 HIGH task\", () => { pm.expect(page.totalElements).to.eql(1); pm.expect(page.content[0].priority).to.eql(\"HIGH\"); });"
+                  "const tasks = pm.response.json();",
+                  "pm.test(\"Exactly 1 HIGH task\", () => { pm.expect(tasks.length).to.eql(1); pm.expect(tasks[0].priority).to.eql(\"HIGH\"); });"
                 ]
               }
             }
@@ -817,8 +802,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "const page = pm.response.json();",
-                  "pm.test(\"Finds the sprint task\", () => { pm.expect(page.totalElements).to.eql(1); pm.expect(page.content[0].title.toLowerCase()).to.include(\"sprint\"); });"
+                  "const tasks = pm.response.json();",
+                  "pm.test(\"Finds the sprint task\", () => { pm.expect(tasks.length).to.eql(1); pm.expect(tasks[0].title.toLowerCase()).to.include(\"sprint\"); });"
                 ]
               }
             }
@@ -859,8 +844,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "const page = pm.response.json();",
-                  "pm.test(\"Asha has 1 task: Review pull request\", () => { pm.expect(page.totalElements).to.eql(1); pm.expect(page.content[0].title).to.eql(\"Review pull request\"); });"
+                  "const tasks = pm.response.json();",
+                  "pm.test(\"Asha has 1 task: Review pull request\", () => { pm.expect(tasks.length).to.eql(1); pm.expect(tasks[0].title).to.eql(\"Review pull request\"); });"
                 ]
               }
             }
@@ -885,18 +870,15 @@
           }
         },
         {
-          "name": "Pagination and sorting",
+          "name": "Tasks of a user that does not exist",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "const page = pm.response.json();",
-                  "pm.test(\"1 task on the page, 2 pages in total\", () => { pm.expect(page.content.length).to.eql(1); pm.expect(page.totalElements).to.eql(2); pm.expect(page.totalPages).to.eql(2); });",
-                  "pm.test(\"First page, not the last\", () => { pm.expect(page.first).to.be.true; pm.expect(page.last).to.be.false; });",
-                  "pm.test(\"Sorted by title (P before W)\", () => pm.expect(page.content[0].title).to.eql(\"Prepare sprint demo (final)\"));"
+                  "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"errorCode is RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().errorCode).to.eql(\"RESOURCE_NOT_FOUND\"));"
                 ]
               }
             }
@@ -905,72 +887,19 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks?userId={{userId}}&page=0&size=1&sort=title,asc",
+              "raw": "{{baseUrl}}/api/v1/users/999999999/tasks",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
                 "v1",
+                "users",
+                "999999999",
                 "tasks"
-              ],
-              "query": [
-                {
-                  "key": "userId",
-                  "value": "{{userId}}"
-                },
-                {
-                  "key": "page",
-                  "value": "0"
-                },
-                {
-                  "key": "size",
-                  "value": "1"
-                },
-                {
-                  "key": "sort",
-                  "value": "title,asc"
-                }
               ]
             },
-            "description": "One task per page, sorted by title A→Z. Gideon has 2 tasks, so there are 2 pages.\n\nSortable fields: `id`, `title`, `status`, `dueDate`, `createdAt`, `updatedAt`. Any other field gives `400`.\n\n**Expected:** `200 OK`, 1 task on this page, `totalPages: 2`."
-          }
-        },
-        {
-          "name": "Page size is capped at 100",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Page size was capped at 100\", () => pm.expect(pm.response.json().size).to.eql(100));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tasks?size=1000",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tasks"
-              ],
-              "query": [
-                {
-                  "key": "size",
-                  "value": "1000"
-                }
-              ]
-            },
-            "description": "A client asks for 1000 rows per page. The API returns at most 100, so nobody can load the whole table in one request.\n\n**Expected:** `200 OK` with `size: 100`."
+            "description": "Returns 404 instead of an empty list, so the client knows the user id is wrong.\n\n**Expected:** `404`, `RESOURCE_NOT_FOUND`."
           }
         }
       ]
@@ -1327,43 +1256,6 @@
                   ]
                 },
                 "description": "**Expected:** `400`, `INVALID_PARAMETER`, the message lists the allowed values."
-              }
-            },
-            {
-              "name": "Sort by a field that is not allowed",
-              "event": [
-                {
-                  "listen": "test",
-                  "script": {
-                    "type": "text/javascript",
-                    "exec": [
-                      "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-                      "pm.test(\"errorCode is INVALID_PARAMETER\", () => pm.expect(pm.response.json().errorCode).to.eql(\"INVALID_PARAMETER\"));"
-                    ]
-                  }
-                }
-              ],
-              "request": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/api/v1/tasks?sort=password",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "api",
-                    "v1",
-                    "tasks"
-                  ],
-                  "query": [
-                    {
-                      "key": "sort",
-                      "value": "password"
-                    }
-                  ]
-                },
-                "description": "Only known fields can be used for sorting, so nobody can probe hidden columns.\n\n**Expected:** `400`, `INVALID_PARAMETER`."
               }
             }
           ]
