@@ -19,12 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Business rules for tasks.
- * <p>
- * @Transactional = all changes of the method are saved together,
- * or none of them if an exception is thrown.
- */
 @Service
 public class TaskService {
 
@@ -36,12 +30,11 @@ public class TaskService {
         this.userRepository = userRepository;
     }
 
-    /** Create a task for a user. */
+    /** Creates a task. A missing status or priority gets its default value. */
     @Transactional
     public TaskResponse createTask(CreateTaskRequest request) {
         User user = findUser(request.userId());
 
-        // status and priority are optional: use the defaults if they are not sent.
         TaskStatus status = request.status();
         if (status == null) {
             status = TaskStatus.TODO;
@@ -56,15 +49,13 @@ public class TaskService {
         return TaskMapper.toResponse(saved);
     }
 
-    /** Get one task. */
     public TaskResponse getTask(Long id) {
         Task task = findTask(id);
         return TaskMapper.toResponse(task);
     }
 
-    /** Search tasks. Every filter is optional (null = no filter). */
+    /** Returns the tasks that match every given filter. A null filter is ignored. */
     public List<TaskResponse> searchTasks(TaskStatus status, TaskPriority priority, Long userId, String search) {
-        // No search text = match every title.
         String searchText = "";
         if (search != null) {
             searchText = search.trim();
@@ -79,23 +70,20 @@ public class TaskService {
         return result;
     }
 
-    /** Get the tasks of one user (404 if the user doesn't exist). */
     public List<TaskResponse> getTasksOfUser(Long userId, TaskStatus status) {
         findUser(userId);
         return searchTasks(status, null, userId, null);
     }
 
-    /** Update the whole task. The client must send the version it last read. */
+    /** Replaces a task. Rejects the update if the client's version is out of date. */
     @Transactional
     public TaskResponse updateTask(Long id, UpdateTaskRequest request) {
         Task task = findTask(id);
 
-        // Different version = someone else changed this task after the client read it.
         if (!task.getVersion().equals(request.version())) {
             throw new VersionConflictException("Task", id, request.version(), task.getVersion());
         }
 
-        // The task can be given to another user (reassign) by sending a different userId.
         User user = findUser(request.userId());
 
         task.setTitle(request.title().trim());
@@ -105,12 +93,10 @@ public class TaskService {
         task.setDueDate(request.dueDate());
         task.setUser(user);
 
-        // saveAndFlush = save now, so the response already shows the new version.
         Task saved = taskRepository.saveAndFlush(task);
         return TaskMapper.toResponse(saved);
     }
 
-    /** Change only the status of a task. */
     @Transactional
     public TaskResponse updateTaskStatus(Long id, TaskStatus newStatus) {
         Task task = findTask(id);
@@ -120,14 +106,12 @@ public class TaskService {
         return TaskMapper.toResponse(saved);
     }
 
-    /** Delete a task. */
     @Transactional
     public void deleteTask(Long id) {
         Task task = findTask(id);
         taskRepository.delete(task);
     }
 
-    /** Find a task (with its user) by id, or throw ResourceNotFoundException (= 404). */
     private Task findTask(Long id) {
         Optional<Task> task = taskRepository.findByIdWithUser(id);
         if (task.isEmpty()) {
@@ -136,7 +120,6 @@ public class TaskService {
         return task.get();
     }
 
-    /** Find a user by id, or throw ResourceNotFoundException (= 404). */
     private User findUser(Long id) {
         Optional<User> user = userRepository.findById(id);
         if (user.isEmpty()) {

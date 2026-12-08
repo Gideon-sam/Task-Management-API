@@ -11,12 +11,8 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 /**
- * Body of PUT /api/v1/tasks/{id}. PUT replaces the whole task, so all
- * required fields must be sent. To change only the status, use
- * PATCH /api/v1/tasks/{id}/status instead.
- * <p>
- * dueDate has no "not in the past" rule here: an existing task may already
- * be overdue, and editing its title must still work.
+ * Full replacement of a task. Unlike {@link CreateTaskRequest}, a past due date is
+ * accepted so that overdue tasks can still be edited.
  */
 public record UpdateTaskRequest(
 

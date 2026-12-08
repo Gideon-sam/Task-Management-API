@@ -27,11 +27,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Unit tests for UserService. The repositories are Mockito mocks (fakes), so
- * these tests need no database and run in milliseconds. Each test follows
- * Arrange (set up fakes) / Act (call the method) / Assert (check the result).
- */
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
 
@@ -67,7 +62,6 @@ class UserServiceTest {
 
     @Test
     void createUser_whenDatabaseRejectsDuplicate_throwsDuplicate() {
-        // Simulates two requests racing: the check passed but the UNIQUE constraint fired.
         when(userRepository.existsByEmail("asha@example.com")).thenReturn(false);
         when(userRepository.save(any(User.class))).thenThrow(new DataIntegrityViolationException("uk_users_email"));
 
@@ -86,10 +80,10 @@ class UserServiceTest {
 
     @Test
     void updateUser_withOldVersion_throwsVersionConflict() {
-        User stored = withId(new User("Asha", "asha@example.com"), 1L, 3L); // current version is 3
+        User stored = withId(new User("Asha", "asha@example.com"), 1L, 3L);
         when(userRepository.findById(1L)).thenReturn(Optional.of(stored));
 
-        UpdateUserRequest request = new UpdateUserRequest("Asha K", "asha@example.com", 2L); // client has version 2
+        UpdateUserRequest request = new UpdateUserRequest("Asha K", "asha@example.com", 2L);
 
         assertThatThrownBy(() -> userService.updateUser(1L, request))
                 .isInstanceOf(VersionConflictException.class);
@@ -142,7 +136,6 @@ class UserServiceTest {
         verify(userRepository).delete(stored);
     }
 
-    /** In real life the database sets id and version. In a unit test we set them ourselves. */
     private static User withId(User user, Long id, Long version) {
         ReflectionTestUtils.setField(user, "id", id);
         ReflectionTestUtils.setField(user, "version", version);

@@ -29,7 +29,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Unit tests for TaskService (no database: repositories are mocks). */
 @ExtendWith(MockitoExtension.class)
 class TaskServiceTest {
 

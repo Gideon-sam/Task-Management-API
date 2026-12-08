@@ -23,10 +23,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Tests the HTTP layer only: URL mapping, JSON in/out, validation and the
- * GlobalExceptionHandler. The service is a mock, so no database is needed.
- */
 @WebMvcTest(TaskController.class)
 class TaskControllerTest {
 
@@ -58,7 +54,7 @@ class TaskControllerTest {
                         .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.fieldErrors.length()").value(2)); // title and userId
+                .andExpect(jsonPath("$.fieldErrors.length()").value(2));
     }
 
     @Test

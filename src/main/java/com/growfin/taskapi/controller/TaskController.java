@@ -23,12 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 import java.util.List;
 
-/**
- * HTTP endpoints for tasks.
- * <p>
- * A controller only does the HTTP part: read the request, call the service,
- * return the response with the right status code. All rules are in TaskService.
- */
 @RestController
 @RequestMapping("/api/v1/tasks")
 public class TaskController {
@@ -39,7 +33,7 @@ public class TaskController {
         this.taskService = taskService;
     }
 
-    /** POST /api/v1/tasks : create a task. Returns 201 Created and a Location header. */
+    /** Creates a task. Returns 201 with a Location header. */
     @PostMapping
     public ResponseEntity<TaskResponse> createTask(@Valid @RequestBody CreateTaskRequest request) {
         TaskResponse created = taskService.createTask(request);
@@ -47,10 +41,7 @@ public class TaskController {
         return ResponseEntity.created(location).body(created);
     }
 
-    /**
-     * GET /api/v1/tasks : search tasks. Every filter is optional and they can be combined,
-     * e.g. /api/v1/tasks?status=DONE&priority=HIGH&userId=1&search=demo
-     */
+    /** Lists tasks. All filters are optional and can be combined. */
     @GetMapping
     public List<TaskResponse> searchTasks(@RequestParam(required = false) TaskStatus status,
                                           @RequestParam(required = false) TaskPriority priority,
@@ -59,25 +50,22 @@ public class TaskController {
         return taskService.searchTasks(status, priority, userId, search);
     }
 
-    /** GET /api/v1/tasks/{id} : one task (404 if it doesn't exist). */
     @GetMapping("/{id}")
     public TaskResponse getTask(@PathVariable Long id) {
         return taskService.getTask(id);
     }
 
-    /** PUT /api/v1/tasks/{id} : replace the whole task. Send the version from your last GET. */
+    /** Replaces a task. The body must contain the version from the last read. */
     @PutMapping("/{id}")
     public TaskResponse updateTask(@PathVariable Long id, @Valid @RequestBody UpdateTaskRequest request) {
         return taskService.updateTask(id, request);
     }
 
-    /** PATCH /api/v1/tasks/{id}/status : change only the status. */
     @PatchMapping("/{id}/status")
     public TaskResponse updateTaskStatus(@PathVariable Long id, @Valid @RequestBody UpdateTaskStatusRequest request) {
         return taskService.updateTaskStatus(id, request.status());
     }
 
-    /** DELETE /api/v1/tasks/{id} : returns 204 No Content (success, empty body). */
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteTask(@PathVariable Long id) {
         taskService.deleteTask(id);

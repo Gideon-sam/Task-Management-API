@@ -22,12 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 import java.util.List;
 
-/**
- * HTTP endpoints for users.
- * <p>
- * A controller only does the HTTP part: read the request (@Valid checks the
- * body), call the service, return the response with the right status code.
- */
 @RestController
 @RequestMapping("/api/v1/users")
 public class UserController {
@@ -40,7 +34,7 @@ public class UserController {
         this.taskService = taskService;
     }
 
-    /** POST /api/v1/users : create a user. Returns 201 Created and a Location header. */
+    /** Creates a user. Returns 201 with a Location header. */
     @PostMapping
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
         UserResponse created = userService.createUser(request);
@@ -48,32 +42,30 @@ public class UserController {
         return ResponseEntity.created(location).body(created);
     }
 
-    /** GET /api/v1/users : all users. */
     @GetMapping
     public List<UserResponse> listUsers() {
         return userService.listUsers();
     }
 
-    /** GET /api/v1/users/{id} : one user (404 if it doesn't exist). */
     @GetMapping("/{id}")
     public UserResponse getUser(@PathVariable Long id) {
         return userService.getUser(id);
     }
 
-    /** PUT /api/v1/users/{id} : replace name and email. Send the version from your last GET. */
+    /** Replaces name and email. The body must contain the version from the last read. */
     @PutMapping("/{id}")
     public UserResponse updateUser(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest request) {
         return userService.updateUser(id, request);
     }
 
-    /** DELETE /api/v1/users/{id} : 204 No Content. Refused with 409 if the user still has tasks. */
+    /** Deletes a user. Returns 409 while the user still has tasks. */
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
     }
 
-    /** GET /api/v1/users/{id}/tasks?status=DONE : the tasks of one user (status is optional). */
+    /** Lists the tasks of one user, optionally filtered by status. */
     @GetMapping("/{id}/tasks")
     public List<TaskResponse> getTasksOfUser(@PathVariable Long id,
                                              @RequestParam(required = false) TaskStatus status) {

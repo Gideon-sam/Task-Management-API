@@ -15,23 +15,17 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Gives every request an id, so all log lines and the error response of one
- * request can be matched up.
- * <ul>
- *   <li>If the caller (or a load balancer) already sent an X-Request-Id header, we reuse it.</li>
- *   <li>Otherwise we generate a random UUID.</li>
- * </ul>
- * The id is put into the logging MDC ("Mapped Diagnostic Context", a per-thread
- * map the log pattern can print), and returned in the X-Request-Id response header.
+ * Gives every request an id. A valid incoming {@code X-Request-Id} header is reused,
+ * otherwise a UUID is generated. The id is added to the logging MDC and echoed in the
+ * response header, so log lines and error responses of one request can be matched.
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE) // run before everything else so all logs have the id
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestIdFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Request-Id";
     public static final String MDC_KEY = "requestId";
 
-    /** Only accept short, simple ids from callers, so nobody can inject junk into our logs. */
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
     @Override
@@ -47,8 +41,6 @@ public class RequestIdFilter extends OncePerRequestFilter {
         try {
             filterChain.doFilter(request, response);
         } finally {
-            // Tomcat reuses threads; without this, the next request on this
-            // thread would log with our id.
             MDC.remove(MDC_KEY);
         }
     }

@@ -1,9 +1,6 @@
 package com.growfin.taskapi.exception;
 
-/**
- * Thrown when deleting a user who still has tasks.
- * GlobalExceptionHandler turns it into 409 Conflict.
- */
+/** A user cannot be deleted while it still has tasks. Mapped to 409. */
 public class ResourceInUseException extends RuntimeException {
 
     public ResourceInUseException(String message) {

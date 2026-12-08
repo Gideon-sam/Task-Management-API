@@ -27,19 +27,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Catches every exception and turns it into the same JSON error body (ErrorResponse).
- * <p>
- * How it works: when any code throws an exception, Spring calls the method below
- * whose @ExceptionHandler matches that exception, and returns its response.
- * Each method only decides two things: the HTTP status and the message.
- */
+/** Converts every exception into an {@link ErrorResponse} with the matching HTTP status. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-
-    // ----- Our own exceptions (thrown by the services) -----
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex, HttpServletRequest request) {
@@ -61,9 +53,7 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.CONFLICT, ErrorCode.RESOURCE_IN_USE, ex.getMessage(), request);
     }
 
-    // ----- 400: bad input from the client -----
-
-    /** @Valid found invalid fields in the body. Every invalid field is listed. */
+    /** Bean Validation failed on the request body; every invalid field is listed. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleInvalidBody(MethodArgumentNotValidException ex, HttpServletRequest request) {
         List<FieldErrorDetail> fieldErrors = new ArrayList<>();
@@ -74,12 +64,10 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, message, request, fieldErrors);
     }
 
-    /** The body is not valid JSON, or has an unknown value like "status": "FINISHED". */
+    /** The body is not valid JSON, or contains a value that cannot be converted (e.g. an unknown enum). */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleBadJson(HttpMessageNotReadableException ex, HttpServletRequest request) {
         String message = "Request body is missing or is not valid JSON";
-
-        // The JSON is fine, but one value is unknown -> say which values are allowed.
         if (ex.getCause() instanceof InvalidFormatException) {
             InvalidFormatException badValue = (InvalidFormatException) ex.getCause();
             message = "Invalid value '" + badValue.getValue() + "'" + allowedValues(badValue.getTargetType());
@@ -87,15 +75,13 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST, message, request);
     }
 
-    /** A value in the URL has the wrong type, e.g. /api/v1/tasks/abc or ?status=FINISHED. */
+    /** A path variable or query parameter has the wrong type, e.g. /tasks/abc or ?status=FINISHED. */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleBadUrlValue(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
         String message = "Invalid value '" + ex.getValue() + "' for parameter '" + ex.getName() + "'"
                 + allowedValues(ex.getRequiredType());
         return buildError(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PARAMETER, message, request);
     }
-
-    // ----- 404 / 405 / 415: wrong URL, wrong method, body is not JSON -----
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ErrorResponse> handleUnknownUrl(NoResourceFoundException ex, HttpServletRequest request) {
@@ -115,32 +101,27 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.UNSUPPORTED_MEDIA_TYPE, message, request);
     }
 
-    // ----- Database problems: 409 and 503 -----
-
-    /** Two requests changed the same row at the same moment (@Version stopped the second one). */
+    /** Two requests updated the same row at the same moment; {@code @Version} rejected the second. */
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    public ResponseEntity<ErrorResponse> handleSameMomentUpdate(ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleConcurrentUpdate(ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
         String message = "Someone else changed this at the same moment. Get it again and retry.";
         return buildError(HttpStatus.CONFLICT, ErrorCode.VERSION_CONFLICT, message, request);
     }
 
-    /** A database rule (unique email, foreign key) blocked the change. */
+    /** A database constraint (unique email, foreign key) rejected the change. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDatabaseRule(DataIntegrityViolationException ex, HttpServletRequest request) {
         String message = "The request conflicts with existing data";
         return buildError(HttpStatus.CONFLICT, ErrorCode.DATA_INTEGRITY_VIOLATION, message, request);
     }
 
-    /** The database can't be reached: "try again later". */
     @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
     public ResponseEntity<ErrorResponse> handleDatabaseDown(Exception ex, HttpServletRequest request) {
         String message = "The service is temporarily unavailable. Please retry in a few seconds.";
         return buildError(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, message, request);
     }
 
-    // ----- 500: anything else is a bug -----
-
-    /** The full error goes to the log; the client only gets a safe message (no internal details). */
+    /** Anything unexpected: logged in full, but the client only receives a generic message. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Unexpected error", ex);
@@ -148,32 +129,28 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, message, request);
     }
 
-    // ----- Helpers -----
-
-    /** Builds the error response (without field errors). */
     private ResponseEntity<ErrorResponse> buildError(HttpStatus status, ErrorCode code, String message,
                                                      HttpServletRequest request) {
         return buildError(status, code, message, request, List.of());
     }
 
-    /** Builds the error response and writes one log line about it. */
     private ResponseEntity<ErrorResponse> buildError(HttpStatus status, ErrorCode code, String message,
                                                      HttpServletRequest request, List<FieldErrorDetail> fieldErrors) {
         log.warn("{} {} -> {} {}", request.getMethod(), request.getRequestURI(), status.value(), message);
 
         ErrorResponse body = new ErrorResponse(
                 Instant.now(),
-                status.value(),                    // e.g. 404
-                status.getReasonPhrase(),          // e.g. "Not Found"
-                code,                              // e.g. RESOURCE_NOT_FOUND
+                status.value(),
+                status.getReasonPhrase(),
+                code,
                 message,
-                request.getRequestURI(),           // e.g. /api/v1/tasks/99
-                MDC.get(RequestIdFilter.MDC_KEY),  // the request id (also in the logs and the X-Request-Id header)
+                request.getRequestURI(),
+                MDC.get(RequestIdFilter.MDC_KEY),
                 fieldErrors);
         return ResponseEntity.status(status).body(body);
     }
 
-    /** For an enum (like TaskStatus) returns ". Allowed values: [...]", otherwise an empty text. */
+    /** For enum types returns ". Allowed values: [...]", otherwise an empty string. */
     private String allowedValues(Class<?> type) {
         if (type != null && type.isEnum()) {
             return ". Allowed values: " + Arrays.toString(type.getEnumConstants());

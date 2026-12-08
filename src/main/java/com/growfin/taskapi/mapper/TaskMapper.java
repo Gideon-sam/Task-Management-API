@@ -3,7 +3,6 @@ package com.growfin.taskapi.mapper;
 import com.growfin.taskapi.dto.response.TaskResponse;
 import com.growfin.taskapi.entity.Task;
 
-/** Converts Task entities into response DTOs. */
 public final class TaskMapper {
 
     private TaskMapper() {

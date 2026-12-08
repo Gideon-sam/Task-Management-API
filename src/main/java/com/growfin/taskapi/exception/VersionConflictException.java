@@ -1,10 +1,6 @@
 package com.growfin.taskapi.exception;
 
-/**
- * Thrown when the client sends an old version of a user or task
- * (someone else changed it after the client read it).
- * GlobalExceptionHandler turns it into 409 Conflict.
- */
+/** The client sent an outdated version (optimistic locking). Mapped to 409. */
 public class VersionConflictException extends RuntimeException {
 
     public VersionConflictException(String resourceName, Long id, Long sentVersion, Long currentVersion) {

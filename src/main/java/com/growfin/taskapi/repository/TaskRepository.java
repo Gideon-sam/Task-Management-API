@@ -10,15 +10,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Database access for tasks.
- * <p>
- * Why "JOIN FETCH t.user"? It loads each task together with its user in ONE
- * SQL query. Without it, Hibernate would run 1 query for the tasks plus 1 more
- * query per task for its user (the "N+1 problem").
+ * Task queries. {@code JOIN FETCH t.user} loads each task together with its user
+ * in a single query, which avoids the N+1 query problem.
  */
 public interface TaskRepository extends JpaRepository<Task, Long> {
 
-    /** Search tasks. A filter that is null is ignored ("(:status IS NULL OR ...)" is then true). */
+    /** Every filter is optional: a null value matches all tasks. */
     @Query("""
             SELECT t FROM Task t JOIN FETCH t.user
             WHERE (:status IS NULL OR t.status = :status)
@@ -29,10 +26,8 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
             """)
     List<Task> search(TaskStatus status, TaskPriority priority, Long userId, String search);
 
-    /** Load one task together with its user in one query. */
     @Query("SELECT t FROM Task t JOIN FETCH t.user WHERE t.id = :id")
     Optional<Task> findByIdWithUser(Long id);
 
-    /** Does this user still own any task? (checked before deleting a user) */
     boolean existsByUserId(Long userId);
 }

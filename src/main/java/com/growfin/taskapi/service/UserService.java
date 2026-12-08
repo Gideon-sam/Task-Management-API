@@ -19,12 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Business rules for users.
- * <p>
- * @Transactional = all changes of the method are saved together,
- * or none of them if an exception is thrown.
- */
 @Service
 public class UserService {
 
@@ -36,10 +30,9 @@ public class UserService {
         this.taskRepository = taskRepository;
     }
 
-    /** Create a user. The email must not be used yet. */
+    /** Creates a user. Emails are stored in lower case and must be unique. */
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
-        // Store emails in lower case, so "Asha@x.com" and "asha@x.com" are the same email.
         String email = request.email().trim().toLowerCase();
 
         if (userRepository.existsByEmail(email)) {
@@ -51,18 +44,16 @@ public class UserService {
             User saved = userRepository.save(user);
             return UserMapper.toResponse(saved);
         } catch (DataIntegrityViolationException ex) {
-            // Two requests with the same email at the same moment: the database UNIQUE rule stops the second one.
+            // Another request created the same email between the check above and this insert.
             throw new DuplicateResourceException("A user with email '" + email + "' already exists");
         }
     }
 
-    /** Get one user. */
     public UserResponse getUser(Long id) {
         User user = findUser(id);
         return UserMapper.toResponse(user);
     }
 
-    /** Get all users. */
     public List<UserResponse> listUsers() {
         List<User> users = userRepository.findAllByOrderByIdAsc();
 
@@ -73,17 +64,15 @@ public class UserService {
         return result;
     }
 
-    /** Update name and email. The client must send the version it last read. */
+    /** Replaces name and email. Rejects the update if the client's version is out of date. */
     @Transactional
     public UserResponse updateUser(Long id, UpdateUserRequest request) {
         User user = findUser(id);
 
-        // Different version = someone else changed this user after the client read it.
         if (!user.getVersion().equals(request.version())) {
             throw new VersionConflictException("User", id, request.version(), user.getVersion());
         }
 
-        // Only check for duplicates if the email really changes.
         String email = request.email().trim().toLowerCase();
         if (!email.equals(user.getEmail()) && userRepository.existsByEmail(email)) {
             throw new DuplicateResourceException("A user with email '" + email + "' already exists");
@@ -92,12 +81,11 @@ public class UserService {
         user.setName(request.name().trim());
         user.setEmail(email);
 
-        // saveAndFlush = save now, so the response already shows the new version.
         User saved = userRepository.saveAndFlush(user);
         return UserMapper.toResponse(saved);
     }
 
-    /** Delete a user. Not allowed while the user still has tasks. */
+    /** Deletes a user. Not allowed while the user still has tasks. */
     @Transactional
     public void deleteUser(Long id) {
         User user = findUser(id);
@@ -109,7 +97,6 @@ public class UserService {
         userRepository.delete(user);
     }
 
-    /** Find a user by id, or throw ResourceNotFoundException (= 404). */
     private User findUser(Long id) {
         Optional<User> user = userRepository.findById(id);
         if (user.isEmpty()) {

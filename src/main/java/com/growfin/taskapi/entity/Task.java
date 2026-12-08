@@ -18,9 +18,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 
-/**
- * A piece of work assigned to one user. Maps to the "tasks" table.
- */
+/** A piece of work assigned to one user. */
 @Entity
 @Table(name = "tasks")
 public class Task {
@@ -35,7 +33,6 @@ public class Task {
     @Column(length = 2000)
     private String description;
 
-    /** Saved as text ('TODO'), not as a number, so the data stays readable and safe if the enum changes. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private TaskStatus status;
@@ -47,17 +44,11 @@ public class Task {
     @Column(name = "due_date")
     private LocalDate dueDate;
 
-    /**
-     * Many tasks belong to one user (the user_id foreign key column).
-     * LAZY = the user is not loaded until we need it. When we do need it
-     * (e.g. listing tasks with the user's name) the repository loads it in
-     * the same SQL query using JOIN FETCH, which avoids the "N+1 query" problem.
-     */
+    /** Loaded lazily; queries that need the user fetch it with JOIN FETCH. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    /** Optimistic locking, same as in User. */
     @Version
     private Long version;
 

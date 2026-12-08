@@ -6,14 +6,8 @@ import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * CORS (Cross-Origin Resource Sharing) for the React UI.
- * <p>
- * A browser blocks JavaScript on http://localhost:5173 (the React dev server)
- * from calling http://localhost:8081 (this API) unless the API says that
- * origin is allowed. Postman is not a browser, so it never needs this.
- * <p>
- * Only the origins listed in app.cors.allowed-origins are allowed (never "*"),
- * so a random website cannot call the API from a visitor's browser.
+ * Allows browser front ends (e.g. a React dev server) to call the API.
+ * Only the origins listed in {@code app.cors.allowed-origins} are accepted.
  */
 @Configuration
 public class CorsConfig implements WebMvcConfigurer {
@@ -30,8 +24,7 @@ public class CorsConfig implements WebMvcConfigurer {
                 .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
-                // Response headers that JavaScript is allowed to read
                 .exposedHeaders("Location", "X-Request-Id")
-                .maxAge(3600); // the browser may cache the "allowed" answer for 1 hour
+                .maxAge(3600);
     }
 }

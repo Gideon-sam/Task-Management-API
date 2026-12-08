@@ -4,14 +4,9 @@ import com.growfin.taskapi.dto.response.UserResponse;
 import com.growfin.taskapi.dto.response.UserSummary;
 import com.growfin.taskapi.entity.User;
 
-/**
- * Converts User entities into response DTOs.
- * Written by hand (no MapStruct) so every field mapping is visible and easy to debug.
- */
 public final class UserMapper {
 
     private UserMapper() {
-        // utility class: only static methods, never instantiated
     }
 
     public static UserResponse toResponse(User user) {

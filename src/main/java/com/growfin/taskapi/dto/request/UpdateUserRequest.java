@@ -6,21 +6,14 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/**
- * Body of PUT /api/v1/users/{id}. PUT replaces the whole resource, so every field is required.
- *
- * @param version the version the client last read. If someone else updated the
- *                user since then, the update is rejected with 409 instead of
- *                silently overwriting their change ("lost update" problem).
- */
 public record UpdateUserRequest(
 
-        @Schema(example = "Asha K")
+        @Schema(example = "Gideon Samuel")
         @NotBlank(message = "name is required")
         @Size(max = 100, message = "name must be at most 100 characters")
         String name,
 
-        @Schema(example = "asha.k@example.com")
+        @Schema(example = "gideon.samuel@example.com")
         @NotBlank(message = "email is required")
         @Email(message = "email must be a valid email address")
         @Size(max = 255, message = "email must be at most 255 characters")
