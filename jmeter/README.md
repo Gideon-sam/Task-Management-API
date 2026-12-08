@@ -2,12 +2,13 @@
 
 A JMeter test plan that measures the latency and throughput of the two most common operations: creating a task and reading it back.
 
-## Files
+## Contents
 
-| File | Purpose |
+| Path | Purpose |
 |---|---|
 | `task-management-api-load-test.jmx` | JMeter test plan |
 | `run-load-test.ps1` | Runs the plan without the GUI, prints a summary and generates the JMeter HTML dashboard |
+| `screenshots/` | JMeter dashboards of the measured runs below |
 
 Raw results (`results/`) are generated on each run and are not committed.
 
@@ -36,11 +37,11 @@ Prerequisites: the API is running, Java is on the `PATH`, and [Apache JMeter 5.6
 
 ```powershell
 cd jmeter
-.\run-load-test.ps1 -JMeterHome "C:\tools\apache-jmeter-5.6.3"                              # scenario 1
+.\run-load-test.ps1 -JMeterHome "C:\tools\apache-jmeter-5.6.3"                                    # scenario 1
 .\run-load-test.ps1 -JMeterHome "C:\tools\apache-jmeter-5.6.3" -Threads 100 -RampUp 1 -Loops 20   # scenario 2
 ```
 
-The script prints the number of requests and errors, throughput, the peak number of concurrent users and average / p50 / p90 / p95 / p99 latency. The HTML dashboard is written to `results/<timestamp>/html-report/index.html`.
+The script prints the number of requests and errors, throughput, the peak number of concurrent users and the latency percentiles. The HTML dashboard is written to `results/<timestamp>/html-report/index.html`.
 
 The same can be done with the JMeter command directly:
 
@@ -52,30 +53,35 @@ jmeter -n -t task-management-api-load-test.jmx -Jthreads=100 -Jrampup=10 -Jloops
 
 ## Results
 
-Environment: API, PostgreSQL and JMeter on one Windows 11 laptop; Java 17; default configuration (10 pooled database connections). Each scenario was measured after one warm-up run, so the numbers reflect a warmed-up JVM.
+**Environment:** API, PostgreSQL and JMeter on one Windows 11 laptop; Java 17; default configuration (10 pooled database connections). Each scenario was measured after one warm-up run. All numbers come from the JMeter HTML dashboard of each run; totals include the single setup request.
 
 ### Scenario 1 — steady load: 100 users joining over 10 seconds
 
-| Request | Count | Average | p95 | p99 |
-|---|---|---|---|---|
-| `POST /api/v1/tasks` | 500 | 5.2 ms | 9 ms | 12 ms |
-| `GET /api/v1/tasks/{id}` | 500 | 2.8 ms | 4 ms | 7 ms |
-| **Total** | **1,000** | **4.0 ms** | **7 ms** | **11 ms** |
+| Request | Samples | Errors | Average | Median | p95 | p99 |
+|---|---|---|---|---|---|---|
+| `POST /api/v1/tasks` | 500 | 0 | 5.2 ms | 5 ms | 9 ms | 12 ms |
+| `GET /api/v1/tasks/{id}` | 500 | 0 | 2.8 ms | 3 ms | 4 ms | 7 ms |
+| **Total** | **1,001** | **0** | **4.1 ms** | **4 ms** | **7 ms** | **11 ms** |
 
-0 errors, about 100 requests per second for 10 seconds. The throughput is the pace set by the test (1,000 requests spread over 10 seconds), not the limit of the API. Each user finishes in a few milliseconds, so at most 2 users were active at the same time.
+Throughput 93 requests per second. This is the pace set by the test (1,000 requests spread over about 10 seconds), not the limit of the API: each user finishes in a few milliseconds, so very few users are active at the same time.
+
+![Scenario 1 dashboard](screenshots/scenario-1-steady-load.png)
 
 ### Scenario 2 — concurrency: 100 users at the same time
 
-| Request | Count | Average | p95 | p99 |
-|---|---|---|---|---|
-| `POST /api/v1/tasks` | 2,000 | 169 ms | 860 ms | 1,554 ms |
-| `GET /api/v1/tasks/{id}` | 2,000 | 121 ms | 622 ms | 1,232 ms |
-| **Total** | **4,000** | **145 ms** | **748 ms** | **1,506 ms** |
+| Request | Samples | Errors | Average | Median | p95 | p99 |
+|---|---|---|---|---|---|---|
+| `POST /api/v1/tasks` | 2,000 | 0 | 169 ms | 39 ms | 864 ms | 1,558 ms |
+| `GET /api/v1/tasks/{id}` | 2,000 | 0 | 121 ms | 27 ms | 625 ms | 1,246 ms |
+| **Total** | **4,001** | **0** | **145 ms** | **32 ms** | **752 ms** | **1,514 ms** |
 
-0 errors, 502 requests per second, median latency 32 ms, 100 users active at the same time.
+Throughput 439 requests per second, with all 100 users active at the same time.
+
+![Scenario 2 dashboard](screenshots/scenario-2-concurrent-users.png)
 
 ### Interpretation
 
-- Under a steady load the API answers in single-digit milliseconds.
-- With 100 simultaneous users the median stays low (32 ms), but the tail grows. The connection-pool metrics (`/actuator/metrics/hikaricp.connections.acquire` and `hikaricp.connections.usage`) show that requests spent about five times longer **waiting for one of the 10 pooled database connections** than using one. The pool is therefore the first bottleneck; raising `DB_POOL_SIZE` is the first tuning step, followed by running more application instances behind a load balancer.
-- No request failed in any run: validation, transactions and constraints held under concurrency.
+- **Steady load:** the API answers in single-digit milliseconds, and the APDEX score is 1.000 (every request faster than 500 ms).
+- **100 simultaneous users:** half of the requests still finish within 32 ms, but the tail grows. The connection-pool metrics (`/actuator/metrics/hikaricp.connections.acquire` and `hikaricp.connections.usage`) show that requests spent about five times longer **waiting for one of the 10 pooled database connections** than using one. The connection pool is therefore the first bottleneck.
+- **Next tuning steps:** raise `DB_POOL_SIZE`, then run more application instances behind a load balancer. [Version 2](../version-2/README.md) takes the second step.
+- **Correctness under load:** no request failed in any run. Validation, transactions and constraints held under concurrency.
