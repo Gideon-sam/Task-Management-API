@@ -1,189 +1,197 @@
-# Task Management API — Version 1
+# Task Management API
 
-A REST API for managing **users** and their **tasks**, built with **Spring Boot 4.2**, **Java 17** and **PostgreSQL**.
-Submission for *Mini Project 1* of the intern training programme.
+[![CI](https://github.com/Gideon-sam/Task-Management-API/actions/workflows/ci.yml/badge.svg)](https://github.com/Gideon-sam/Task-Management-API/actions/workflows/ci.yml)
+![Java 17](https://img.shields.io/badge/Java-17-blue)
+![Spring Boot 4.2](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-336791)
 
-| | |
-|---|---|
-| **Base URL** | `http://localhost:8081/api/v1` |
-| **Swagger UI** | http://localhost:8081/swagger-ui.html |
-| **Health check** | http://localhost:8081/actuator/health |
-| **Postman collection** | [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json) — 46 requests, 171 automatic checks |
+A REST API for managing users and the tasks assigned to them, built with Spring Boot and PostgreSQL.
 
 ## Contents
 
-1. [Features](#1-features)
-2. [Getting started](#2-getting-started)
-3. [Testing](#3-testing)
-4. [API reference](#4-api-reference)
-5. [Error handling](#5-error-handling)
-6. [Architecture](#6-architecture)
-7. [Database design](#7-database-design)
-8. [Project structure](#8-project-structure)
-9. [Design decisions](#9-design-decisions)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [API reference](#api-reference)
+- [Error handling](#error-handling)
+- [Database](#database)
+- [Testing](#testing)
+- [Project structure](#project-structure)
+- [Design decisions](#design-decisions)
+- [Roadmap](#roadmap)
 
----
+## Features
 
-## 1. Features
+- Full CRUD for **users** and **tasks** (12 endpoints under `/api/v1`)
+- Task search with optional, combinable filters: `status`, `priority`, `userId` and title text
+- Request validation with a clear message for every invalid field
+- One consistent JSON error format with stable error codes and a request id
+- Optimistic locking: updates with an outdated `version` are rejected with `409` instead of overwriting newer data
+- Referential integrity: a user who still owns tasks cannot be deleted
+- Database schema managed by versioned Flyway migrations
+- Interactive API documentation with Swagger UI
+- 30 automated tests, a Postman collection with 171 assertions and a JMeter load test
 
-- **Full CRUD** for users and tasks — 12 REST endpoints.
-- **Many-to-one relationship**: every task belongs to exactly one user; tasks can be reassigned.
-- **Search** tasks by status, priority, user and title text (filters can be combined).
-- **Validation** of every request, with every invalid field reported at once.
-- **One consistent error format** for every error, with the correct HTTP status code (400, 404, 405, 409, 415, 500, 503).
-- **Optimistic locking**: two people can't silently overwrite each other's changes.
-- **Database migrations** with Flyway; constraints and indexes defined in SQL.
-- **Documentation**: this README, interactive Swagger UI, and a self-testing Postman collection.
+## Architecture
 
-| Technology | Used for |
+![Architecture](docs/images/architecture.png)
+
+The application follows a layered architecture. Each layer has one responsibility:
+
+| Layer | Package | Responsibility |
+|---|---|---|
+| Controller | `controller` | HTTP only: maps URLs, validates request bodies (`@Valid`), returns status codes |
+| Service | `service` | Business rules and transactions (`@Transactional` on every write) |
+| Repository | `repository` | Database access through Spring Data JPA |
+| Error handler | `exception` | `@RestControllerAdvice` that turns every exception into the standard error JSON |
+
+Entities never leave the service layer. Controllers receive request DTOs and return response DTOs; `mapper` classes convert between entities and DTOs.
+
+## Tech stack
+
+| Area | Technology |
 |---|---|
-| Spring Boot 4.2 (Web MVC, Validation, Actuator) | REST API, input validation, health check |
-| Spring Data JPA + Hibernate 7 | Database access |
-| PostgreSQL | Database |
-| Flyway | Creating and versioning the database schema |
-| springdoc-openapi | Swagger UI |
-| JUnit 5 + Mockito | Automated tests |
+| Language / runtime | Java 17 |
+| Framework | Spring Boot 4.2 (Spring MVC, Spring Data JPA / Hibernate, Bean Validation, Actuator) |
+| Database | PostgreSQL, schema migrations with Flyway |
+| API documentation | springdoc-openapi (Swagger UI) |
+| Tests | JUnit 5, Mockito, MockMvc, AssertJ, JaCoCo coverage |
+| API and load testing | Postman / Newman, Apache JMeter 5.6 |
+| Build / CI | Maven, GitHub Actions |
 
----
-
-## 2. Getting started
+## Getting started
 
 ### Prerequisites
 
-- Java 17 or newer
+- JDK 17 or newer
 - Maven 3.9 or newer
-- PostgreSQL running locally
+- PostgreSQL 14 or newer
 
-### Step 1 — Create the database (once)
+### 1. Create the database
 
 ```sql
-CREATE DATABASE taskmanager_v1;
+CREATE DATABASE taskmanager;
 ```
 
-### Step 2 — Start the API
+The tables are created automatically by Flyway when the application starts.
+
+### 2. Configure the connection
+
+The defaults match a local development setup (`localhost:5434`, user `postgres`). Override them with environment variables if your database is different:
 
 ```powershell
-cd v1-task-api
+# PowerShell
+$env:DB_URL = "jdbc:postgresql://localhost:5432/taskmanager"
+$env:DB_USERNAME = "postgres"
+$env:DB_PASSWORD = "your-password"
+```
+
+```bash
+# bash
+export DB_URL=jdbc:postgresql://localhost:5432/taskmanager
+export DB_USERNAME=postgres
+export DB_PASSWORD=your-password
+```
+
+### 3. Run
+
+```bash
 mvn spring-boot:run
 ```
 
-Wait for the line `Started TaskApiApplication`. On the first start, **Flyway** creates the tables automatically from
-[`V1__create_users_and_tasks.sql`](src/main/resources/db/migration/V1__create_users_and_tasks.sql).
+Or build and run the jar:
 
-### Step 3 — Check that it is running
+```bash
+mvn clean package
+java -jar target/task-management-api-1.0.0.jar
+```
 
-Open http://localhost:8081/actuator/health. The response should be `{"status":"UP", ...}`.
+| URL | Purpose |
+|---|---|
+| http://localhost:8081/swagger-ui.html | Swagger UI |
+| http://localhost:8081/v3/api-docs | OpenAPI specification (JSON) |
+| http://localhost:8081/actuator/health | Health check, including the database |
 
-### Configuration
+## Configuration
 
-All settings have defaults for a local machine and can be overridden with environment variables, without changing any code.
+All settings live in [`application.yml`](src/main/resources/application.yml) and can be overridden with environment variables.
 
-| Variable | Default | Meaning |
+| Variable | Default | Description |
 |---|---|---|
-| `DB_URL` | `jdbc:postgresql://localhost:5434/taskmanager_v1` | Database connection |
+| `DB_URL` | `jdbc:postgresql://localhost:5434/taskmanager` | JDBC URL of the database |
 | `DB_USERNAME` | `postgres` | Database user |
-| `DB_PASSWORD` | `123` | Database password (local development only) |
-| `SERVER_PORT` | `8081` | Port of the API |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Browser apps (e.g. the React UI) allowed to call the API |
+| `DB_PASSWORD` | `123` | Database password (local development default only) |
+| `DB_POOL_SIZE` | `10` | Maximum number of pooled database connections |
+| `SERVER_PORT` | `8081` | HTTP port |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Browser origins allowed to call the API |
 
-Example:
+## API reference
 
-```powershell
-$env:DB_URL="jdbc:postgresql://localhost:5432/taskmanager_v1"; $env:DB_PASSWORD="secret"; mvn spring-boot:run
-```
-
----
-
-## 3. Testing
-
-### Postman (recommended)
-
-1. In Postman, click **Import** and select [`postman/Task-API-v1.postman_collection.json`](postman/Task-API-v1.postman_collection.json).
-2. Click the collection, then **Run**. All **46 requests** run in order and **171 checks** should pass.
-
-You can also send the requests one by one from the top. Ids and versions from each response are stored automatically and used by the next request. Every request has a description of what it demonstrates and the expected status code.
-
-| Folder | What it covers |
-|---|---|
-| 1. Users | Create (first request: *Gideon Samuel*), get, list, update |
-| 2. Tasks | Create, get, update (PUT), change status (PATCH), reassign to another user |
-| 3. Search & Filter | Filter by status, user, priority and title text; tasks of one user |
-| 4. Error Handling | One sub-folder per status code: 400, 404, 405 / 415, 409 |
-| 5. Delete & Cleanup | Deletes everything the run created, so it can be run again |
-| 6. Health & API Docs | Health check and the OpenAPI specification |
-
-After every request the collection also checks that the response has an `X-Request-Id` header, and that every error uses the standard error format.
-
-### Swagger UI
-
-Open http://localhost:8081/swagger-ui.html, choose an endpoint, click **Try it out**, then **Execute**.
-
-### Automated tests
-
-```powershell
-mvn test
-```
-
-30 tests run in a few seconds and need **no database**: the repositories are replaced by mocks.
-
-| Test class | What it checks |
-|---|---|
-| `UserServiceTest`, `TaskServiceTest` | Business rules: defaults, duplicate email, version conflict, reassigning, delete rules |
-| `UserControllerTest`, `TaskControllerTest` | HTTP layer: status codes, validation errors, error format, CORS |
-
----
-
-## 4. API reference
+Base URL: `http://localhost:8081/api/v1`. All request and response bodies are JSON.
 
 ### Endpoints
 
-| # | Method | Path | Description | Success | Possible errors |
-|---|---|---|---|---|---|
-| 1 | `POST` | `/api/v1/users` | Create a user | `201` + `Location` | 400, 409 email used |
-| 2 | `GET` | `/api/v1/users` | List all users | `200` | — |
-| 3 | `GET` | `/api/v1/users/{id}` | Get one user | `200` | 404 |
-| 4 | `PUT` | `/api/v1/users/{id}` | Update a user | `200` | 400, 404, 409 |
-| 5 | `DELETE` | `/api/v1/users/{id}` | Delete a user | `204` | 404, 409 user has tasks |
-| 6 | `GET` | `/api/v1/users/{id}/tasks` | Tasks of one user | `200` | 400 bad filter, 404 user not found |
-| 7 | `POST` | `/api/v1/tasks` | Create a task | `201` + `Location` | 400, 404 user not found |
-| 8 | `GET` | `/api/v1/tasks` | Search tasks | `200` | 400 bad filter value |
-| 9 | `GET` | `/api/v1/tasks/{id}` | Get one task | `200` | 404 |
-| 10 | `PUT` | `/api/v1/tasks/{id}` | Update (or reassign) a task | `200` | 400, 404, 409 |
-| 11 | `PATCH` | `/api/v1/tasks/{id}/status` | Change only the status | `200` | 400, 404 |
-| 12 | `DELETE` | `/api/v1/tasks/{id}` | Delete a task | `204` | 404 |
+| Method | Path | Description | Success |
+|---|---|---|---|
+| `POST` | `/users` | Create a user | `201` |
+| `GET` | `/users` | List all users | `200` |
+| `GET` | `/users/{id}` | Get a user | `200` |
+| `PUT` | `/users/{id}` | Replace a user's name and email | `200` |
+| `DELETE` | `/users/{id}` | Delete a user (only if they have no tasks) | `204` |
+| `GET` | `/users/{id}/tasks?status=` | List the tasks of a user | `200` |
+| `POST` | `/tasks` | Create a task | `201` |
+| `GET` | `/tasks?status=&priority=&userId=&search=` | Search tasks | `200` |
+| `GET` | `/tasks/{id}` | Get a task | `200` |
+| `PUT` | `/tasks/{id}` | Replace a task (can reassign it to another user) | `200` |
+| `PATCH` | `/tasks/{id}/status` | Change only the status of a task | `200` |
+| `DELETE` | `/tasks/{id}` | Delete a task | `204` |
 
-A non-numeric id such as `/api/v1/tasks/abc` returns `400`.
+`POST` requests return a `Location` header with the URL of the new resource. Every response carries an `X-Request-Id` header.
 
-### Search
+### Enumerations
 
-All parameters are optional and can be combined.
-
-| Parameter | Example | Meaning |
+| Field | Values | Default on create |
 |---|---|---|
-| `status` | `TODO` | `TODO`, `IN_PROGRESS` or `DONE` |
-| `priority` | `HIGH` | `LOW`, `MEDIUM` or `HIGH` |
-| `userId` | `3` | Tasks assigned to this user |
-| `search` | `demo` | Title contains this text (upper/lower case ignored) |
+| `status` | `TODO`, `IN_PROGRESS`, `DONE` | `TODO` |
+| `priority` | `LOW`, `MEDIUM`, `HIGH` | `MEDIUM` |
 
-Example: `GET /api/v1/tasks?status=TODO&userId=3&search=demo` returns user 3's TODO tasks whose title contains "demo".
+### Validation rules
 
-List endpoints return a plain JSON array, ordered by id: `[ { ...task... }, { ...task... } ]`.
-
-### Request bodies
-
-| Body | Fields |
+| Request | Rules |
 |---|---|
-| Create user | `name` (required, max 100), `email` (required, valid email, max 255) |
-| Update user | `name`, `email`, `version` (all required) |
-| Create task | `title` (required, max 200), `description` (max 2000), `status` (default `TODO`), `priority` (default `MEDIUM`), `dueDate` (`yyyy-MM-dd`, not in the past), `userId` (required) |
-| Update task | `title`, `status`, `priority`, `userId`, `version` (required); `description`, `dueDate` (optional) |
-| Change status | `status` (required) |
+| Create / update user | `name` required, max 100 characters. `email` required, valid format, max 255 characters, unique (case-insensitive). Update also requires `version`. |
+| Create task | `title` required, max 200 characters. `description` max 2000 characters. `dueDate` (`yyyy-MM-dd`) cannot be in the past. `userId` required and must exist. |
+| Update task (`PUT`) | `title`, `status`, `priority`, `userId` and `version` required. A past `dueDate` is allowed so overdue tasks can still be edited. |
+| Change status (`PATCH`) | `status` required. |
 
-`version` is the value from the last GET. It protects against overwriting someone else's change (see [Design decisions](#9-design-decisions)).
+### Examples
 
-### Example — create a task
+**Create a user**
 
-Request:
+```http
+POST /api/v1/users
+Content-Type: application/json
+
+{ "name": "Gideon Samuel", "email": "gideon@example.com" }
+```
+
+```http
+HTTP/1.1 201 Created
+Location: /api/v1/users/1
+
+{
+  "id": 1,
+  "name": "Gideon Samuel",
+  "email": "gideon@example.com",
+  "version": 0,
+  "createdAt": "2026-12-08T10:15:30.123Z",
+  "updatedAt": "2026-12-08T10:15:30.123Z"
+}
+```
+
+**Create a task**
 
 ```http
 POST /api/v1/tasks
@@ -191,199 +199,225 @@ Content-Type: application/json
 
 {
   "title": "Prepare sprint demo",
+  "description": "Slides and a live walkthrough of the API",
   "priority": "HIGH",
   "dueDate": "2026-12-31",
   "userId": 1
 }
 ```
 
-Response:
-
 ```http
 HTTP/1.1 201 Created
-Location: /api/v1/tasks/7
+Location: /api/v1/tasks/1
 
 {
-  "id": 7,
+  "id": 1,
   "title": "Prepare sprint demo",
-  "description": null,
+  "description": "Slides and a live walkthrough of the API",
   "status": "TODO",
   "priority": "HIGH",
   "dueDate": "2026-12-31",
   "user": { "id": 1, "name": "Gideon Samuel" },
   "version": 0,
-  "createdAt": "2026-12-08T10:15:30Z",
-  "updatedAt": "2026-12-08T10:15:30Z"
+  "createdAt": "2026-12-08T10:16:02.456Z",
+  "updatedAt": "2026-12-08T10:16:02.456Z"
 }
 ```
 
----
+**Update a task** — send the `version` from your last read. If someone else changed the task in the meantime, the API returns `409 VERSION_CONFLICT`.
 
-## 5. Error handling
+```http
+PUT /api/v1/tasks/1
+Content-Type: application/json
 
-Every error has the **same JSON format**, so a client needs only one piece of error-handling code:
+{
+  "title": "Prepare sprint demo",
+  "status": "IN_PROGRESS",
+  "priority": "HIGH",
+  "dueDate": "2026-12-31",
+  "userId": 1,
+  "version": 0
+}
+```
+
+**Change only the status**
+
+```http
+PATCH /api/v1/tasks/1/status
+Content-Type: application/json
+
+{ "status": "DONE" }
+```
+
+**Search tasks** — every filter is optional and filters can be combined. `search` matches part of the title, ignoring case. Results are ordered by id.
+
+```http
+GET /api/v1/tasks?status=TODO&priority=HIGH&userId=1&search=demo
+```
+
+## Error handling
+
+Every error has the same shape:
 
 ```json
 {
-  "timestamp": "2026-12-08T10:15:30Z",
+  "timestamp": "2026-12-08T10:20:00.789Z",
   "status": 400,
   "error": "Bad Request",
   "errorCode": "VALIDATION_FAILED",
   "message": "Request has 2 invalid field(s)",
   "path": "/api/v1/users",
-  "requestId": "4377d394-c1ca-462c-9e14-fdd8eb0f5635",
+  "requestId": "3b1d9c2a-6f0e-4c55-9a8e-2f1c7d4b8e10",
   "fieldErrors": [
-    { "field": "email", "message": "email must be a valid email address" },
-    { "field": "name",  "message": "name is required" }
+    { "field": "name", "message": "name is required" },
+    { "field": "email", "message": "email must be a valid email address" }
   ]
 }
 ```
 
-| Status | `errorCode` | When it happens |
-|---|---|---|
-| 400 | `VALIDATION_FAILED` | A body field breaks a rule (blank title, invalid email, due date in the past) |
-| 400 | `MALFORMED_REQUEST` | The body is not valid JSON, or has an unknown value such as `"status": "FINISHED"` |
-| 400 | `INVALID_PARAMETER` | A wrong value in the URL: `/tasks/abc`, `?status=FINISHED` |
-| 404 | `RESOURCE_NOT_FOUND` | The user or task id does not exist |
-| 404 | `ENDPOINT_NOT_FOUND` | The URL does not exist |
-| 405 | `METHOD_NOT_ALLOWED` | The HTTP method is not supported on this URL (e.g. `PATCH /users`) |
-| 409 | `DUPLICATE_RESOURCE` | The email is already used by another user |
-| 409 | `VERSION_CONFLICT` | Someone else changed the record after you read it |
-| 409 | `RESOURCE_IN_USE` | Deleting a user who still has tasks |
-| 409 | `DATA_INTEGRITY_VIOLATION` | A database rule blocked the change |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | The body is not sent as `application/json` |
-| 500 | `INTERNAL_ERROR` | An unexpected error. Details go to the server log only, never to the client |
-| 503 | `SERVICE_UNAVAILABLE` | The database cannot be reached. Try again later |
+`fieldErrors` is only present for validation errors. `requestId` matches the `X-Request-Id` response header and appears in every log line of the request, so a reported error can be traced in the logs. Stack traces are never returned to clients.
 
-**How it works:** services throw a small exception such as `ResourceNotFoundException`. The
-[`GlobalExceptionHandler`](src/main/java/com/growfin/taskapi/exception/GlobalExceptionHandler.java) catches it and
-returns the matching status code and error body. Controllers and services never build error responses themselves.
+| Status | `errorCode` | When | Example message |
+|---|---|---|---|
+| 400 | `VALIDATION_FAILED` | A body field breaks a validation rule | `Request has 2 invalid field(s)` |
+| 400 | `MALFORMED_REQUEST` | The body is not valid JSON or contains an unknown value | `Invalid value 'FINISHED'. Allowed values: [TODO, IN_PROGRESS, DONE]` |
+| 400 | `INVALID_PARAMETER` | A path or query parameter has the wrong type | `Invalid value 'abc' for parameter 'id'` |
+| 404 | `RESOURCE_NOT_FOUND` | The user or task does not exist | `Task with id 99 was not found` |
+| 404 | `ENDPOINT_NOT_FOUND` | The URL does not exist | `No endpoint GET /api/v1/projects` |
+| 405 | `METHOD_NOT_ALLOWED` | The HTTP method is not supported on that URL | `Method PATCH is not allowed here. Allowed: [POST, GET]` |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | The body is not sent as JSON | `Content-Type 'text/plain;charset=UTF-8' is not supported. Use 'application/json'` |
+| 409 | `DUPLICATE_RESOURCE` | The email is already used | `A user with email 'gideon@example.com' already exists` |
+| 409 | `VERSION_CONFLICT` | The client sent an outdated `version` | `Task with id 1 was changed by someone else (you sent version 0, current version is 1). Get it again and retry.` |
+| 409 | `RESOURCE_IN_USE` | Deleting a user who still has tasks | `User with id 1 still has tasks. Delete or reassign them first.` |
+| 409 | `DATA_INTEGRITY_VIOLATION` | A database constraint rejected the change | `The request conflicts with existing data` |
+| 503 | `SERVICE_UNAVAILABLE` | The database cannot be reached | `The service is temporarily unavailable. Please retry in a few seconds.` |
+| 500 | `INTERNAL_ERROR` | An unexpected error (logged with its stack trace) | `An unexpected error occurred. Quote the requestId when reporting this problem.` |
 
-**Request id:** every response carries an `X-Request-Id` header. The same id appears in the error body and in every log
-line of that request, so a reported error can be found in the logs immediately.
-
----
-
-## 6. Architecture
-
-The application uses a classic **layered architecture**. Each layer has one job and only talks to the layer below it.
-
-```mermaid
-flowchart LR
-    C[Client<br/>Postman / React] -->|JSON| CT[Controller<br/>HTTP only]
-    CT --> S[Service<br/>business rules]
-    S --> R[Repository<br/>database access]
-    R --> DB[(PostgreSQL)]
-    S -. throws exception .-> H[GlobalExceptionHandler<br/>error response]
-```
-
-| Layer | Responsibility | Example |
-|---|---|---|
-| **Controller** | Receive the HTTP request, validate the body (`@Valid`), return the status code | `TaskController` |
-| **Service** | Business rules and transactions | `TaskService` — default status, version check |
-| **Repository** | Read and write the database (Spring Data JPA) | `TaskRepository` |
-| **DTO** | What the API receives and returns — never the database entities | `CreateTaskRequest`, `TaskResponse` |
-| **Mapper** | Converts an entity into a response DTO | `TaskMapper` |
-
-### One request step by step: `POST /api/v1/tasks`
-
-1. **`RequestIdFilter`** gives the request an id for the logs and the `X-Request-Id` header.
-2. **`TaskController.createTask`** — Spring converts the JSON into a `CreateTaskRequest`; `@Valid` checks the rules (title required, due date not in the past, ...). If a rule fails → **400**.
-3. **`TaskService.createTask`** — loads the user (missing → **404**), applies the defaults `TODO` / `MEDIUM`, and saves the task inside a transaction.
-4. **`TaskRepository.save`** — Spring Data runs the SQL `INSERT`.
-5. **`TaskMapper.toResponse`** — converts the saved entity into a `TaskResponse`.
-6. **`TaskController`** returns **201 Created** with a `Location` header pointing to the new task.
-
----
-
-## 7. Database design
+## Database
 
 ```mermaid
 erDiagram
     USERS ||--o{ TASKS : "owns"
     USERS {
         bigint id PK
-        varchar name "NOT NULL"
-        varchar email "NOT NULL, UNIQUE"
-        bigint version "optimistic lock"
+        varchar name "max 100, not blank"
+        varchar email UK "max 255, stored in lower case"
+        bigint version "optimistic locking"
         timestamptz created_at
         timestamptz updated_at
     }
     TASKS {
         bigint id PK
-        varchar title "NOT NULL"
-        varchar description
-        varchar status "CHECK: TODO / IN_PROGRESS / DONE"
-        varchar priority "CHECK: LOW / MEDIUM / HIGH"
+        varchar title "max 200, not blank"
+        varchar description "max 2000"
+        varchar status "TODO, IN_PROGRESS, DONE"
+        varchar priority "LOW, MEDIUM, HIGH"
         date due_date
-        bigint user_id FK "NOT NULL, ON DELETE RESTRICT"
-        bigint version "optimistic lock"
+        bigint user_id FK "ON DELETE RESTRICT"
+        bigint version "optimistic locking"
         timestamptz created_at
         timestamptz updated_at
     }
 ```
 
-One user owns many tasks; each task belongs to exactly one user.
+The schema is defined in [`V1__create_users_and_tasks.sql`](src/main/resources/db/migration/V1__create_users_and_tasks.sql) and applied by Flyway. Hibernate runs with `ddl-auto: validate`, so the application refuses to start if the entities and the tables do not match.
 
-| Rule | How the database enforces it |
+| Rule | Implementation |
 |---|---|
-| Every task has an owner | `user_id NOT NULL` with a foreign key to `users` |
-| A user with tasks can't be deleted | `ON DELETE RESTRICT` (the API checks first and returns a clear 409) |
-| No two users share an email | `UNIQUE (email)`; emails are stored in lower case, so `A@x.com` equals `a@x.com` |
-| Only known statuses and priorities | `CHECK` constraints that match the Java enums |
-| Fast filtering | Index `(user_id, status)` for a user's tasks; index `(status)` for filtering by status |
+| A task always belongs to a user | `user_id NOT NULL` with a foreign key to `users` |
+| A user with tasks cannot be deleted | Foreign key `ON DELETE RESTRICT` (the API checks first and returns `409`) |
+| Emails are unique | `UNIQUE (email)`; emails are stored in lower case |
+| Only known status and priority values | `CHECK` constraints matching the Java enums |
+| No blank names or titles | `CHECK (length(trim(...)) > 0)` |
+| Optimistic locking | `version` column, managed by JPA `@Version` |
 
-The schema is created by **Flyway** from versioned SQL files. Hibernate only *validates* that the Java entities match the tables (`ddl-auto: validate`).
+| Index | Used by |
+|---|---|
+| `idx_tasks_user_id_status (user_id, status)` | Filtering by user (with or without status) and the "user still has tasks" check |
+| `idx_tasks_status (status)` | Filtering by status alone |
 
----
+## Testing
 
-## 8. Project structure
+### Unit and controller tests
 
-```
-v1-task-api/
-├── pom.xml                              dependencies and build
-├── postman/                             Postman collection
-└── src/
-    ├── main/java/com/growfin/taskapi/
-    │   ├── TaskApiApplication.java      entry point
-    │   ├── controller/                  HTTP endpoints
-    │   │   ├── UserController.java
-    │   │   └── TaskController.java
-    │   ├── service/                     business rules and transactions
-    │   │   ├── UserService.java
-    │   │   └── TaskService.java
-    │   ├── repository/                  database access
-    │   │   ├── UserRepository.java
-    │   │   └── TaskRepository.java      search query (JOIN FETCH, no N+1)
-    │   ├── entity/                      tables as Java classes
-    │   │   ├── User.java, Task.java
-    │   │   └── TaskStatus.java, TaskPriority.java
-    │   ├── dto/
-    │   │   ├── request/                 what clients send (with validation rules)
-    │   │   └── response/                what clients receive
-    │   ├── mapper/                      entity → response DTO
-    │   ├── exception/                   custom exceptions + GlobalExceptionHandler
-    │   ├── filter/RequestIdFilter.java  request id for logs
-    │   └── config/                      Swagger and CORS settings
-    ├── main/resources/
-    │   ├── application.yml              configuration
-    │   └── db/migration/                Flyway SQL files
-    └── test/java/                       automated tests
+```bash
+mvn test      # 30 tests, no database required
+mvn verify    # tests + coverage report in target/site/jacoco/index.html
 ```
 
----
+| Test class | Type | Tests |
+|---|---|---|
+| `UserServiceTest`, `TaskServiceTest` | Service unit tests with Mockito | 17 |
+| `UserControllerTest`, `TaskControllerTest` | `@WebMvcTest` with MockMvc: routing, validation, error responses, CORS | 13 |
 
-## 9. Design decisions
+### Postman collection
 
-| Decision | Reason |
+[`postman/Task-Management-API.postman_collection.json`](postman/Task-Management-API.postman_collection.json) covers every endpoint and every error status: **46 requests and 171 assertions**. It creates its own data and deletes it at the end, so it can be run repeatedly.
+
+| Folder | Contents |
 |---|---|
-| **DTOs instead of entities in the API** | The API stays stable when the database changes; clients can't set fields like `id` or `version`; no lazy-loading or endless-JSON problems. |
-| **Validation on DTOs + one global exception handler** | Bad input is rejected before any business code runs, and every error has the same format and the right status code. |
-| **Optimistic locking (`version`)** | If two people edit the same record, the second gets `409` instead of silently overwriting the first. No database locks are held. |
-| **`JOIN FETCH` in task queries** | Listing 20 tasks with their user names needs 1 query, not 21 (avoids the N+1 problem). |
-| **No pagination yet (planned)** | Lists are returned as plain arrays to keep Version 1 simple. Pagination is the next step when data grows (Version 2 already has it). |
-| **`@Transactional` on every method that changes data** | Create, update and delete are all-or-nothing: if anything fails, nothing is saved. |
-| **Delete user with tasks → `409`, not cascade** | Deleting a user must never silently delete their work. |
-| **Flyway + `ddl-auto: validate`** | The schema is versioned SQL that can be reviewed; the app refuses to start if code and tables disagree. |
-| **CORS limited to known origins** | The React UI can call the API from the browser; unknown websites cannot. |
-| **Configuration from environment variables** | The same build runs on any machine; several copies can run behind a load balancer (see Version 2). |
+| 1. Users | Create, get, list and update users |
+| 2. Tasks | Create, get, update, change status and reassign tasks |
+| 3. Search & Filter | Filters by status, user, priority and title, alone and combined |
+| 4. Error Handling | One request per error case: 400, 404, 405, 415 and 409 |
+| 5. Delete & Cleanup | Removes the data created by the run |
+| 6. Health & API Docs | Health check and OpenAPI specification |
+
+Import it into Postman and click **Run**, or run it from the command line with Newman:
+
+```bash
+npx newman run postman/Task-Management-API.postman_collection.json
+```
+
+### Load test
+
+The [`jmeter`](jmeter) folder contains a JMeter test plan, a runner script and the measured results. Summary (API and PostgreSQL on one laptop, 0 errors in every run):
+
+| Scenario | Requests | Throughput | Average | p95 | p99 |
+|---|---|---|---|---|---|
+| 100 users joining over 10 s | 1,000 | 100 req/s (set by the test pace) | 4 ms | 7 ms | 11 ms |
+| 100 users at the same time | 4,000 | 502 req/s | 145 ms | 748 ms | 1,506 ms |
+
+See [jmeter/README.md](jmeter/README.md) for the full results and how to run them.
+
+## Project structure
+
+```
+├── .github/workflows/ci.yml          Build and test on every push and pull request
+├── docs/images/                      Architecture diagram
+├── jmeter/                           Load test plan, runner script and results
+├── postman/                          Postman collection
+├── src/main/java/com/growfin/taskapi
+│   ├── config/                       CORS and OpenAPI configuration
+│   ├── controller/                   REST controllers
+│   ├── dto/request/                  Request bodies with validation rules
+│   ├── dto/response/                 Response bodies
+│   ├── entity/                       JPA entities and enums
+│   ├── exception/                    Custom exceptions, error format, global handler
+│   ├── filter/                       Request id filter
+│   ├── mapper/                       Entity to DTO conversion
+│   ├── repository/                   Spring Data JPA repositories
+│   └── service/                      Business logic
+├── src/main/resources
+│   ├── application.yml               Configuration
+│   └── db/migration/                 Flyway migrations
+└── src/test/java/com/growfin/taskapi Unit and controller tests
+```
+
+## Design decisions
+
+- **DTOs instead of entities in the API.** The API contract stays stable when the tables change, clients cannot set fields such as `id` or `version`, and lazy-loading problems cannot reach the JSON layer.
+- **Optimistic locking.** Each update must carry the `version` the client last read. The service compares it explicitly, and JPA `@Version` catches the rare case of two updates at the same moment. No database locks are held between requests.
+- **No N+1 queries.** Task queries use `JOIN FETCH t.user`, so a list of tasks and their users is loaded in a single SQL query. `open-in-view` is disabled so no queries run outside the service layer.
+- **Database constraints as a safety net.** The service checks business rules first to return clear messages; unique, foreign-key and check constraints still protect the data if two requests race.
+- **Restrict instead of cascade.** Deleting a user never silently deletes their tasks; the client must delete or reassign them first.
+- **Unchecked custom exceptions.** Services throw small `RuntimeException` subclasses; `@Transactional` rolls back automatically and a single `@RestControllerAdvice` maps each one to a status code.
+- **Configuration through environment variables.** The same jar runs locally, in a container or on a server without code changes.
+- **API versioning in the path.** All endpoints live under `/api/v1`, so a future incompatible version can be added alongside.
+
+## Roadmap
+
+- Pagination for list endpoints (`page` and `size` parameters)
+- Authentication and authorisation with Spring Security and JWT
+- Integration tests against a real PostgreSQL instance with Testcontainers
+- Docker image and `docker-compose.yml` for one-command setup
