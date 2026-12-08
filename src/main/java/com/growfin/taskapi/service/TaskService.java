@@ -32,8 +32,10 @@ import java.util.Set;
 public class TaskService {
 
     private static final Logger log = LoggerFactory.getLogger(TaskService.class);
-    private static final Set<String> SORTABLE_FIELDS = Set.of("id", "title", "status", "dueDate", "createdAt",
-            "updatedAt");
+
+    /** The only fields a client may sort tasks by, e.g. ?sort=dueDate,asc */
+    private static final Set<String> SORTABLE_FIELDS =
+            Set.of("id", "title", "status", "dueDate", "createdAt", "updatedAt");
 
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
@@ -43,6 +45,7 @@ public class TaskService {
         this.userRepository = userRepository;
     }
 
+    /** Creates a task for a user (404 if the user doesn't exist). */
     @Transactional
     public TaskResponse createTask(CreateTaskRequest request) {
         User user = findUserOrThrow(request.userId());
@@ -65,18 +68,18 @@ public class TaskService {
         return TaskMapper.toResponse(saved);
     }
 
+    /** Returns one task (404 if the id doesn't exist). */
     public TaskResponse getTask(Long id) {
-        return TaskMapper.toResponse(findTaskOrThrow(id));
+        Task task = findTaskOrThrow(id);
+        return TaskMapper.toResponse(task);
     }
 
-    /**
-     * Search tasks. Every filter is optional: null means "don't filter on this".
-     */
+    /** Searches tasks. Every filter is optional: null means "don't filter on this". */
     public PageResponse<TaskResponse> searchTasks(TaskStatus status, TaskPriority priority, Long userId,
-            String search, Pageable pageable) {
+                                                  String search, Pageable pageable) {
         SortValidator.validate(pageable, SORTABLE_FIELDS);
 
-        // No search text means "match every title" ("" matches everything in LIKE).
+        // No search text means "match every title" (an empty text matches everything in LIKE).
         String searchText = "";
         if (search != null) {
             searchText = search.trim();
@@ -87,10 +90,7 @@ public class TaskService {
         return PageResponse.from(page);
     }
 
-    /**
-     * The tasks of one user. 404 if the user doesn't exist (instead of an empty
-     * list).
-     */
+    /** Returns the tasks of one user (404 if the user doesn't exist, instead of an empty list). */
     public PageResponse<TaskResponse> getTasksOfUser(Long userId, TaskStatus status, Pageable pageable) {
         if (!userRepository.existsById(userId)) {
             throw new ResourceNotFoundException("User", userId);
@@ -98,42 +98,44 @@ public class TaskService {
         return searchTasks(status, null, userId, null, pageable);
     }
 
+    /** Replaces the whole task. The client must send the version it last read (otherwise 409). */
     @Transactional
     public TaskResponse updateTask(Long id, UpdateTaskRequest request) {
         Task task = findTaskOrThrow(id);
 
-        // The client sends the version it last read. If it is different now,
-        // someone else changed the task in the meantime -> 409, don't overwrite.
+        // A different version means someone else changed this task after the client read it.
         if (!task.getVersion().equals(request.version())) {
             throw new VersionConflictException("Task", id, request.version(), task.getVersion());
         }
 
-        // A different userId means: reassign the task to that user.
-        if (!task.getUser().getId().equals(request.userId())) {
-            task.setUser(findUserOrThrow(request.userId()));
-        }
+        // The user the task belongs to. A different userId than before = the task is reassigned.
+        User user = findUserOrThrow(request.userId());
+
         task.setTitle(request.title().trim());
         task.setDescription(request.description());
         task.setStatus(request.status());
         task.setPriority(request.priority());
         task.setDueDate(request.dueDate());
+        task.setUser(user);
 
+        // saveAndFlush writes to the database right now, so the response already shows the new version.
         Task saved = taskRepository.saveAndFlush(task);
         log.info("Updated task id={} newVersion={}", id, saved.getVersion());
         return TaskMapper.toResponse(saved);
     }
 
+    /** Changes only the status of a task. */
     @Transactional
     public TaskResponse updateTaskStatus(Long id, TaskStatus newStatus) {
         Task task = findTaskOrThrow(id);
         task.setStatus(newStatus);
 
-        // If the status did not really change, Hibernate sends no UPDATE at all.
         Task saved = taskRepository.saveAndFlush(task);
         log.info("Task id={} status is now {}", id, newStatus);
         return TaskMapper.toResponse(saved);
     }
 
+    /** Deletes a task (404 if the id doesn't exist). */
     @Transactional
     public void deleteTask(Long id) {
         Task task = findTaskOrThrow(id);
@@ -141,12 +143,13 @@ public class TaskService {
         log.info("Deleted task id={}", id);
     }
 
-    /** Loads the task AND its user in one query (see TaskRepository). */
+    /** Finds a task together with its user (one SQL query), or throws ResourceNotFoundException (404). */
     private Task findTaskOrThrow(Long id) {
         return taskRepository.findByIdWithUser(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Task", id));
     }
 
+    /** Finds a user, or throws ResourceNotFoundException (404). */
     private User findUserOrThrow(Long userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));

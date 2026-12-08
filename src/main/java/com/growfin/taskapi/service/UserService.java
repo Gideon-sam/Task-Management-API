@@ -32,6 +32,8 @@ import java.util.Set;
 public class UserService {
 
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
+
+    /** The only fields a client may sort users by, e.g. ?sort=name,asc */
     private static final Set<String> SORTABLE_FIELDS = Set.of("id", "name", "email", "createdAt", "updatedAt");
 
     private final UserRepository userRepository;
@@ -42,10 +44,12 @@ public class UserService {
         this.taskRepository = taskRepository;
     }
 
+    /** Creates a user. The email must not be used yet (otherwise 409). */
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
-        // Emails are stored in lower case, so "Asha@x.com" and "asha@x.com" are the same email.
+        // Emails are stored in lower case, so "Asha@x.com" and "asha@x.com" count as the same email.
         String email = request.email().trim().toLowerCase();
+
         if (userRepository.existsByEmail(email)) {
             throw new DuplicateResourceException("A user with email '" + email + "' already exists");
         }
@@ -55,29 +59,33 @@ public class UserService {
             log.info("Created user id={}", saved.getId());
             return UserMapper.toResponse(saved);
         } catch (DataIntegrityViolationException ex) {
-            // Two requests with the same email can pass the check above at the same moment.
-            // The UNIQUE constraint in the database stops the second one -> same 409 error.
+            // Rare case: two requests with the same email arrived at the same moment and both
+            // passed the check above. The UNIQUE rule in the database stops the second one.
             throw new DuplicateResourceException("A user with email '" + email + "' already exists");
         }
     }
 
+    /** Returns one user (404 if the id doesn't exist). */
     public UserResponse getUser(Long id) {
-        return UserMapper.toResponse(findUserOrThrow(id));
+        User user = findUserOrThrow(id);
+        return UserMapper.toResponse(user);
     }
 
+    /** Returns one page of users. */
     public PageResponse<UserResponse> listUsers(Pageable pageable) {
         SortValidator.validate(pageable, SORTABLE_FIELDS);
+
         Page<User> users = userRepository.findAll(pageable);
         Page<UserResponse> page = users.map(user -> UserMapper.toResponse(user)); // entity -> response DTO
         return PageResponse.from(page);
     }
 
+    /** Updates name and email. The client must send the version it last read (otherwise 409). */
     @Transactional
     public UserResponse updateUser(Long id, UpdateUserRequest request) {
         User user = findUserOrThrow(id);
 
-        // The client sends the version it last read. If it is different now,
-        // someone else changed the user in the meantime -> 409, don't overwrite.
+        // A different version means someone else changed this user after the client read it.
         if (!user.getVersion().equals(request.version())) {
             throw new VersionConflictException("User", id, request.version(), user.getVersion());
         }
@@ -92,23 +100,17 @@ public class UserService {
         user.setName(request.name().trim());
         user.setEmail(email);
 
-        try {
-            // saveAndFlush runs the UPDATE now (not at the end of the transaction),
-            // so the response shows the new version and a database error lands in this try block.
-            User saved = userRepository.saveAndFlush(user);
-            log.info("Updated user id={} newVersion={}", id, saved.getVersion());
-            return UserMapper.toResponse(saved);
-        } catch (DataIntegrityViolationException ex) {
-            // Same as in createUser: another request took this email a moment ago.
-            throw new DuplicateResourceException("A user with email '" + email + "' already exists");
-        }
+        // saveAndFlush writes to the database right now, so the response already shows the new version.
+        User saved = userRepository.saveAndFlush(user);
+        log.info("Updated user id={} newVersion={}", id, saved.getVersion());
+        return UserMapper.toResponse(saved);
     }
 
+    /** Deletes a user. Not allowed while the user still has tasks (409). */
     @Transactional
     public void deleteUser(Long id) {
         User user = findUserOrThrow(id);
 
-        // A user who still owns tasks can't be deleted: the tasks would have no owner.
         if (taskRepository.existsByUserId(id)) {
             throw new ResourceInUseException("User with id " + id
                     + " still has tasks. Delete or reassign the tasks first.");
@@ -118,6 +120,7 @@ public class UserService {
         log.info("Deleted user id={}", id);
     }
 
+    /** Finds a user, or throws ResourceNotFoundException (which becomes 404). */
     private User findUserOrThrow(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));

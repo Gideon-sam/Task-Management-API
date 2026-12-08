@@ -12,15 +12,7 @@ import jakarta.validation.constraints.Size;
  */
 public record CreateUserRequest(
 
-        @Schema(example = "Asha Kumar")
-        @NotBlank(message = "name is required")
-        @Size(max = 100, message = "name must be at most 100 characters")
-        String name,
+                @Schema(example = "Gideon Samuel") @NotBlank(message = "name is required") @Size(max = 100, message = "name must be at most 100 characters") String name,
 
-        @Schema(example = "asha@example.com")
-        @NotBlank(message = "email is required")
-        @Email(message = "email must be a valid email address")
-        @Size(max = 255, message = "email must be at most 255 characters")
-        String email
-) {
+                @Schema(example = "sam@example.com") @NotBlank(message = "email is required") @Email(message = "email must be a valid email address") @Size(max = 255, message = "email must be at most 255 characters") String email) {
 }
