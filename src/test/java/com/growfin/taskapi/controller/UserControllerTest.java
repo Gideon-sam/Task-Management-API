@@ -90,10 +90,10 @@ class UserControllerTest {
     }
 
     @Test
-    void patchOnUserCollection_returns405WithAllowHeader() throws Exception {
+    void patchOnUserCollection_returns405AndListsAllowedMethods() throws Exception {
         mockMvc.perform(patch("/api/v1/users"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"))
-                .andExpect(header().string("Allow", containsString("GET")));
+                .andExpect(jsonPath("$.message", containsString("GET")));
     }
 }

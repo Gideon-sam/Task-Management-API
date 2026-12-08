@@ -1,11 +1,12 @@
 package com.growfin.taskapi.exception;
 
-import org.springframework.http.HttpStatus;
-
-/** 409: creating or updating would break a uniqueness rule (e.g. email already used). */
-public class DuplicateResourceException extends ApiException {
+/**
+ * Thrown when an email is already used by another user.
+ * GlobalExceptionHandler turns it into 409 Conflict.
+ */
+public class DuplicateResourceException extends RuntimeException {
 
     public DuplicateResourceException(String message) {
-        super(HttpStatus.CONFLICT, ErrorCode.DUPLICATE_RESOURCE, message);
+        super(message);
     }
 }

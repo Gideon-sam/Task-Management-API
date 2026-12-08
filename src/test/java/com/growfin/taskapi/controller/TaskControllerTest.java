@@ -71,7 +71,7 @@ class TaskControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("MALFORMED_REQUEST"))
                 .andExpect(jsonPath("$.message").value(
-                        "Invalid value 'FINISHED' for field 'status'. Allowed values: [TODO, IN_PROGRESS, DONE]"));
+                        "Invalid value 'FINISHED'. Allowed values: [TODO, IN_PROGRESS, DONE]"));
     }
 
     @Test

@@ -119,7 +119,7 @@ Every error has the **same JSON shape**, so a frontend needs only one piece of e
 | 400 | `INVALID_PARAMETER` | Bad query or path value: `/tasks/abc`, `?status=FINISHED`, `?sort=password` |
 | 404 | `RESOURCE_NOT_FOUND` | The user or task id doesn't exist |
 | 404 | `ENDPOINT_NOT_FOUND` | The URL doesn't exist |
-| 405 | `METHOD_NOT_ALLOWED` | For example, PATCH `/users`. The `Allow` header lists the valid methods |
+| 405 | `METHOD_NOT_ALLOWED` | For example, PATCH `/users`. The message lists the valid methods |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | The body isn't sent as `application/json` |
 | 409 | `DUPLICATE_RESOURCE` | The email is already used |
 | 409 | `VERSION_CONFLICT` | Someone else updated the record since you read it |
@@ -212,7 +212,7 @@ A request flows **Controller → Service → Repository → Database**, and each
 | **`JOIN FETCH` in task queries** | Listing 20 tasks with their user names runs 1 query, not 21 (avoids the N+1 problem). |
 | **Pagination everywhere, max page size 100** | No request can load the whole table into memory. |
 | **Sort allow-list** | `?sort=anything` can't cause a 500 error. It gets a clear 400 instead. |
-| **`@Transactional(readOnly = true)` on services; writes override it** | Reads skip Hibernate dirty-checking (faster). A failed write rolls back completely (atomic). |
+| **`@Transactional` on every method that changes data** | Create, update and delete run as one transaction: if anything fails, nothing is saved (atomic). |
 | **`open-in-view: false`** | The DB connection is released when the service returns, not after the JSON is written. Hidden queries in controllers are impossible. |
 | **Delete user with tasks → 409, not cascade** | Deleting a user should never silently destroy their tasks. The client must decide what to do with them. |
 | **Missing user in a task request → 404** | The request refers to a resource that doesn't exist. The message names it ("User with id 99 was not found"). |

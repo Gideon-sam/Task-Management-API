@@ -1528,7 +1528,7 @@
                     "exec": [
                       "pm.test(\"Status is 405\", () => pm.response.to.have.status(405));",
                       "pm.test(\"errorCode is METHOD_NOT_ALLOWED\", () => pm.expect(pm.response.json().errorCode).to.eql(\"METHOD_NOT_ALLOWED\"));",
-                      "pm.test(\"Allow header lists GET and POST\", () => { const allow = pm.response.headers.get(\"Allow\"); pm.expect(allow).to.include(\"GET\"); pm.expect(allow).to.include(\"POST\"); });"
+                      "pm.test(\"Message lists GET and POST\", () => { const message = pm.response.json().message; pm.expect(message).to.include(\"GET\"); pm.expect(message).to.include(\"POST\"); });"
                     ]
                   }
                 }
@@ -1561,7 +1561,7 @@
                     "users"
                   ]
                 },
-                "description": "`/api/v1/users` supports only GET and POST. The `Allow` response header lists them.\n\n**Expected:** `405`, `METHOD_NOT_ALLOWED`."
+                "description": "`/api/v1/users` supports only GET and POST. The error message lists them.\n\n**Expected:** `405`, `METHOD_NOT_ALLOWED`."
               }
             },
             {

@@ -23,15 +23,17 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Set;
 
 /**
- * Business rules for tasks. Transactions work the same way as in UserService.
+ * Business rules for tasks.
+ * <p>
+ * @Transactional is on every method that CHANGES data: either all of its
+ * changes are saved, or (if it throws an exception) none of them are.
  */
 @Service
-@Transactional(readOnly = true)
 public class TaskService {
 
     private static final Logger log = LoggerFactory.getLogger(TaskService.class);
-    private static final Set<String> SORTABLE_FIELDS =
-            Set.of("id", "title", "status", "dueDate", "createdAt", "updatedAt");
+    private static final Set<String> SORTABLE_FIELDS = Set.of("id", "title", "status", "dueDate", "createdAt",
+            "updatedAt");
 
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
@@ -46,8 +48,14 @@ public class TaskService {
         User user = findUserOrThrow(request.userId());
 
         // status and priority are optional. If they are not sent, use the defaults.
-        TaskStatus status = (request.status() != null) ? request.status() : TaskStatus.TODO;
-        TaskPriority priority = (request.priority() != null) ? request.priority() : TaskPriority.MEDIUM;
+        TaskStatus status = request.status();
+        if (status == null) {
+            status = TaskStatus.TODO;
+        }
+        TaskPriority priority = request.priority();
+        if (priority == null) {
+            priority = TaskPriority.MEDIUM;
+        }
 
         Task task = new Task(request.title().trim(), request.description(), status, priority,
                 request.dueDate(), user);
@@ -61,19 +69,28 @@ public class TaskService {
         return TaskMapper.toResponse(findTaskOrThrow(id));
     }
 
-    /** Search tasks. Every filter is optional: null means "don't filter on this". */
+    /**
+     * Search tasks. Every filter is optional: null means "don't filter on this".
+     */
     public PageResponse<TaskResponse> searchTasks(TaskStatus status, TaskPriority priority, Long userId,
-                                                  String search, Pageable pageable) {
+            String search, Pageable pageable) {
         SortValidator.validate(pageable, SORTABLE_FIELDS);
 
-        String searchText = (search == null) ? "" : search.trim();
-        Page<TaskResponse> page = taskRepository
-                .search(status, priority, userId, searchText, pageable)
-                .map(TaskMapper::toResponse);
+        // No search text means "match every title" ("" matches everything in LIKE).
+        String searchText = "";
+        if (search != null) {
+            searchText = search.trim();
+        }
+
+        Page<Task> tasks = taskRepository.search(status, priority, userId, searchText, pageable);
+        Page<TaskResponse> page = tasks.map(task -> TaskMapper.toResponse(task)); // entity -> response DTO
         return PageResponse.from(page);
     }
 
-    /** The tasks of one user. 404 if the user doesn't exist (instead of an empty list). */
+    /**
+     * The tasks of one user. 404 if the user doesn't exist (instead of an empty
+     * list).
+     */
     public PageResponse<TaskResponse> getTasksOfUser(Long userId, TaskStatus status, Pageable pageable) {
         if (!userRepository.existsById(userId)) {
             throw new ResourceNotFoundException("User", userId);
@@ -101,7 +118,6 @@ public class TaskService {
         task.setPriority(request.priority());
         task.setDueDate(request.dueDate());
 
-        // saveAndFlush runs the UPDATE now, so the response already shows the new version.
         Task saved = taskRepository.saveAndFlush(task);
         log.info("Updated task id={} newVersion={}", id, saved.getVersion());
         return TaskMapper.toResponse(saved);

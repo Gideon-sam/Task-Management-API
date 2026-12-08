@@ -25,12 +25,10 @@ import java.util.Set;
 /**
  * Business rules for users.
  * <p>
- * Transactions: @Transactional(readOnly = true) on the class means every method
- * runs inside a database transaction. Methods that change data add their own
- * @Transactional (read + write). If a method throws, all its changes are undone.
+ * @Transactional is on every method that CHANGES data: either all of its
+ * changes are saved, or (if it throws an exception) none of them are.
  */
 @Service
-@Transactional(readOnly = true)
 public class UserService {
 
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
@@ -69,7 +67,8 @@ public class UserService {
 
     public PageResponse<UserResponse> listUsers(Pageable pageable) {
         SortValidator.validate(pageable, SORTABLE_FIELDS);
-        Page<UserResponse> page = userRepository.findAll(pageable).map(UserMapper::toResponse);
+        Page<User> users = userRepository.findAll(pageable);
+        Page<UserResponse> page = users.map(user -> UserMapper.toResponse(user)); // entity -> response DTO
         return PageResponse.from(page);
     }
 

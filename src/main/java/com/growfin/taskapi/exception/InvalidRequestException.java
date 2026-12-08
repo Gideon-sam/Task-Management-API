@@ -1,11 +1,13 @@
 package com.growfin.taskapi.exception;
 
-import org.springframework.http.HttpStatus;
-
-/** 400: a request parameter is syntactically fine but not allowed (e.g. sorting by an unknown field). */
-public class InvalidRequestException extends ApiException {
+/**
+ * Thrown when a request asks for something we don't allow,
+ * for example sorting by a field that is not in the allowed list.
+ * GlobalExceptionHandler turns it into 400 Bad Request.
+ */
+public class InvalidRequestException extends RuntimeException {
 
     public InvalidRequestException(String message) {
-        super(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PARAMETER, message);
+        super(message);
     }
 }
