@@ -1,0 +1,144 @@
+name: Growfin Task API CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test (${{ matrix.database }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [h2, postgres, mysql]
+
+    services:
+      postgres:
+        image: ${{ matrix.database == 'postgres' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_DB: growfin_test
+          POSTGRES_USER: growfin_test
+          # This password belongs only to the disposable CI database.
+          POSTGRES_PASSWORD: growfin_ci_password
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U growfin_test -d growfin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+      mysql:
+        image: ${{ matrix.database == 'mysql' && 'mysql:8.4' || '' }}
+        env:
+          MYSQL_DATABASE: growfin_test
+          MYSQL_USER: growfin_test
+          MYSQL_PASSWORD: growfin_ci_password
+          MYSQL_ROOT_PASSWORD: growfin_ci_root_password
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    defaults:
+      run:
+        working-directory: task-management-api
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: |
+            task-management-api/pom.xml
+            task-management-api/.mvn/wrapper/maven-wrapper.properties
+
+      - name: Build and test with H2
+        if: matrix.database == 'h2'
+        run: sh ./mvnw -B -e clean verify
+
+      - name: Build and test with PostgreSQL
+        if: matrix.database == 'postgres'
+        env:
+          TEST_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/growfin_test
+          TEST_DB_USERNAME: growfin_test
+          TEST_DB_PASSWORD: growfin_ci_password
+        run: sh ./mvnw -B -e clean verify
+
+      - name: Build and test with MySQL
+        if: matrix.database == 'mysql'
+        env:
+          TEST_DB_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports['3306'] }}/growfin_test?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=UTC
+          TEST_DB_USERNAME: growfin_test
+          TEST_DB_PASSWORD: growfin_ci_password
+        run: sh ./mvnw -B -e clean verify
+
+      - name: Upload test and coverage reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: test-reports-${{ matrix.database }}
+          path: |
+            task-management-api/target/*-reports/TEST-*.xml
+            task-management-api/target/site/jacoco/**
+            task-management-api/target/site/jacoco-unit/**
+
+      - name: Upload runnable JAR
+        if: matrix.database == 'h2' && success()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: task-management-api
+          path: task-management-api/target/*.jar
+          if-no-files-found: error
+
+  # Runs only after the H2, PostgreSQL and MySQL jobs all pass on a push to main.
+  deploy:
+    name: Deploy to AWS EC2
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: http://13.238.83.116:9001/api/users
+
+    steps:
+      - name: Download the tested JAR
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: task-management-api
+
+      - name: Send the JAR to the server
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_DEPLOY_KEY: ${{ secrets.EC2_DEPLOY_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The server only lets this key run its deploy script, which reads the JAR from stdin.
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "ec2-user@$EC2_HOST" < task-management-api-*.jar
+
+      - name: Check the live API
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "http://$EC2_HOST:9001/api/users"

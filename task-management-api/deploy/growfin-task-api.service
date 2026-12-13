@@ -1,0 +1,17 @@
+# Runs the API on the EC2 server. Install as /etc/systemd/system/growfin-task-api.service.
+# /opt/growfin holds the JAR, .env.rds and rds-truststore.p12.
+[Unit]
+Description=Growfin Task Management API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=growfin
+WorkingDirectory=/opt/growfin
+ExecStart=/usr/bin/java -Xms256m -Xmx512m -jar /opt/growfin/task-management-api.jar --spring.profiles.active=rds
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

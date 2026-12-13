@@ -1,0 +1,12 @@
+*.log
+.idea/
+.vscode/
+data/
+logs/
+# Never commit keys or certificate stores.
+*.pem
+*.p12
+*-deploy-key
+*-deploy-key.pub
+hs_err_pid*.log
+replay_pid*.log

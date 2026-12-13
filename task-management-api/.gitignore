@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+!.env.mysql.example
+!.env.rds.example
+target/
+.scannerwork/
+.sonar/
+data/
+logs/
+*.log
+.idea/
+.vscode/
+*.iml
+.DS_Store

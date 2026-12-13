@@ -1,0 +1,4 @@
+task-management-api/mvnw text eol=lf
+task-management-api/mvnw.cmd text eol=crlf
+*.sh text eol=lf
+*.service text eol=lf
