@@ -4,24 +4,32 @@ This guide covers running the API, its endpoints, the tests, the pipelines, and 
 
 ## Run the API
 
-Install JDK 17 or later. Choose the database you want to use.
+Install JDK 17 or later and a database server. The API always uses a real database.
 
 | Database | When to use it | How to start it |
 | --- | --- | --- |
-| **H2** (default) | Local development. No database server needed. | From the outer folder: `.\run.cmd` |
-| **PostgreSQL** | Testing against a PostgreSQL server on your computer. | See [PostgreSQL](#postgresql) |
-| **MySQL** | Testing against a MySQL server on your computer. | See [MySQL on your computer](#mysql-on-your-computer) |
+| **MySQL** (default) | Local development, the same database as the live server. | See [MySQL on your computer](#mysql-on-your-computer) |
+| **PostgreSQL** | Running against a PostgreSQL server instead. | See [PostgreSQL](#postgresql) |
 | **Amazon RDS** | The live server. It runs with the `rds` profile. | See [AWS server](#aws-server) |
 
 The API listens on `http://localhost:9001`. Open `/api/users` to check that it is running.
 
-### H2
+### MySQL on your computer
 
-```powershell
-.\run.cmd
-```
+1. As a MySQL administrator, create the database, the app's user and the tables:
 
-`run.cmd` starts the app from the `task-management-api` folder. H2 keeps its data in `task-management-api/data/task_management.mv.db`, so your data survives a restart. You can also run `.\mvnw.cmd spring-boot:run` from `task-management-api`.
+   ```sql
+   CREATE DATABASE task_management_db;
+   CREATE USER 'growfin_app'@'localhost' IDENTIFIED BY 'choose_a_password';
+   GRANT SELECT, INSERT, UPDATE, DELETE ON task_management_db.* TO 'growfin_app'@'localhost';
+   USE task_management_db;
+   SOURCE database/mysql/schema.sql;
+   ```
+
+2. Copy `.env.mysql.example` to `.env.mysql` and put the same password in `MYSQL_PASSWORD`.
+3. From the outer folder, run `.\run.cmd`. MySQL is the default profile, so no option is needed. You can also run `.\mvnw.cmd spring-boot:run` from `task-management-api`.
+
+The `mysql` and `rds` profiles only validate the tables. They never change them, so the schema file is the single source of truth.
 
 ### PostgreSQL
 
@@ -35,19 +43,6 @@ The API listens on `http://localhost:9001`. Open `/api/users` to check that it i
 
 This profile lets Hibernate create and update the tables. For an older schema that lacks the task timestamp columns, run [restore-task-timestamps.sql](database/restore-task-timestamps.sql).
 
-### MySQL on your computer
-
-1. Create the database `task_management_db` and a user that can read and write it.
-2. Run [database/mysql/schema.sql](database/mysql/schema.sql) in that database to create the tables.
-3. Copy `.env.mysql.example` to `.env.mysql` and enter the user's password.
-4. From the outer folder, run:
-
-   ```powershell
-   .\run.cmd "-Dspring-boot.run.profiles=mysql"
-   ```
-
-The `mysql` and `rds` profiles only validate the tables. They never change them, so the schema file is the single source of truth.
-
 Git ignores every `.env` file except the `*.example` templates. Never commit a real password.
 
 ## API reference
@@ -59,7 +54,7 @@ Send JSON with `Content-Type: application/json` for POST, PUT and PATCH. The [Po
 | POST `/api/users` | Creates a user from `name` and `email`. Returns 201 with the user and a `Location` header. |
 | GET `/api/users` | Returns all users. |
 | GET `/api/users/{id}` | Returns one user, or 404. |
-| GET `/api/users/search?email=sam@gmail.com` | Finds a user by email, ignoring upper and lower case. Returns 404 if there is none. |
+| GET `/api/users/search?email=gideon.samuel@gmail.com` | Finds a user by email, ignoring upper and lower case. Returns 404 if there is none. |
 | PUT `/api/users/{id}` | Replaces the user's name and email. |
 | DELETE `/api/users/{id}` | Deletes the user. Returns 409 while the user still has tasks. |
 | POST `/api/tasks` | Creates a task from `title`, `dueDate`, `assignedUserId` and `priority`. `description` is optional. `status` defaults to `PENDING`. Returns 201. |
@@ -81,32 +76,45 @@ Rules for input:
 
 ## Tests and coverage
 
-Run from `task-management-api`:
+The unit tests need no database. The integration tests need an **empty test database** of their own, because they create their tables at the start and drop them at the end. Never point them at a database whose data you want to keep.
+
+Create the test database once, as a MySQL administrator:
+
+```sql
+CREATE DATABASE growfin_test;
+CREATE USER 'growfin_test'@'localhost' IDENTIFIED BY 'choose_a_test_password';
+GRANT ALL PRIVILEGES ON growfin_test.* TO 'growfin_test'@'localhost';
+```
+
+Then run from `task-management-api`:
 
 ```powershell
-.\mvnw.cmd test               # unit tests only
-.\mvnw.cmd -B clean verify    # all tests, coverage reports, and the coverage check
+.\mvnw.cmd test                                     # unit tests only, no database needed
+$env:TEST_DB_PASSWORD = "choose_a_test_password"
+.\mvnw.cmd -B clean verify                          # all tests, coverage reports, and the coverage check
 ```
 
 | Test type | What it checks |
 | --- | --- |
 | **Unit tests** (`*Test`, run by Surefire) | [Service tests](src/test/java/com/growfin/task_management_api/service) check the business rules with mock repositories. The [controller test](src/test/java/com/growfin/task_management_api/controller/ApiControllerTest.java) checks HTTP behaviour with a mock service. Exception-handler tests cover server errors that a real database rarely produces. |
-| **Integration tests** (`*IT`, run by Failsafe) | [User, task and validation tests](src/test/java/com/growfin/task_management_api/integration) send real HTTP requests through Spring and check both the response and what was saved. They use an in-memory H2 database by default. |
+| **Integration tests** (`*IT`, run by Failsafe) | [User, task and validation tests](src/test/java/com/growfin/task_management_api/integration) send real HTTP requests through Spring and check both the response and what was saved, in a real MySQL or PostgreSQL database. |
 | **Coverage** | JaCoCo merges unit and integration results. The build fails if any line or branch of production code is not tested. Nothing is excluded. |
 
-After `clean verify`, open:
+The latest coverage report from the pipeline is online at **https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/** (unit tests only: [/unit/](https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/unit/)). After `clean verify` on your computer, open these files in your browser:
 
 - [target/site/jacoco/index.html](target/site/jacoco/index.html) for combined coverage
 - [target/site/jacoco-unit/index.html](target/site/jacoco-unit/index.html) for unit-test coverage only
 
-To run the same tests on PostgreSQL or MySQL, point them at an **empty, disposable** database. The tests create and drop their own tables.
+To run the tests on PostgreSQL instead, point them at an **empty, disposable** PostgreSQL database:
 
 ```powershell
-$env:TEST_DB_URL = "jdbc:postgresql://localhost:5432/growfin_tests"
+$env:TEST_DB_URL = "jdbc:postgresql://localhost:5432/growfin_test"
 $env:TEST_DB_USERNAME = "growfin_test"
 $env:TEST_DB_PASSWORD = "<test database password>"
 .\mvnw.cmd -B clean verify
 ```
+
+[TaskTimestampMigrationIT](src/test/java/com/growfin/task_management_api/TaskTimestampMigrationIT.java) checks [restore-task-timestamps.sql](database/restore-task-timestamps.sql), which is written for PostgreSQL. It runs on PostgreSQL and is reported as skipped on MySQL.
 
 ### Where to start reading the tests
 
@@ -125,9 +133,18 @@ If VS Code underlines code that compiles with `mvnw.cmd clean test-compile`, run
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on every push and pull request, and from the **Actions** tab with **Run workflow**.
 
-1. Three jobs run `clean verify` at the same time, on H2, PostgreSQL 17 and MySQL 8.4. Each job starts its own temporary database, so no repository secrets are needed for testing.
-2. Each job uploads its JUnit and JaCoCo reports as an artifact. The H2 job also uploads the runnable JAR.
-3. On a push to `main`, after all three jobs pass, the **Deploy to AWS EC2** job sends that JAR to the server and checks that the live API answers.
+| Job | What it does |
+| --- | --- |
+| **Build and test (mysql)** | Runs `clean verify` on a temporary MySQL 8.4 database: all tests plus the 100% coverage check. Uploads the JUnit and JaCoCo reports and the runnable JAR. |
+| **Build and test (postgres)** | The same on a temporary PostgreSQL 17 database. |
+| **Postman API test (MySQL)** | Creates a fresh MySQL database from [schema.sql](database/mysql/schema.sql), starts the tested JAR with the `mysql` profile, and runs every request in the [Postman collection](postman/task_management_api.postman_collection.json) with Newman. Uploads the Newman results and the app log. |
+| **CodeQL security scan** | Scans the Java code for security problems. Results appear under the repository's **Security** tab, in **Code scanning**. |
+| **Publish coverage report** | On `main` only. Publishes the MySQL job's JaCoCo report to GitHub Pages: https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/ |
+| **Deploy to AWS EC2** | On `main` only, after the build, API test and security scan all pass. Sends the JAR to the server, then runs a smoke test on the live API: it creates a user and a task, completes the task, deletes both and checks they are gone. |
+
+Each job starts its own temporary database, so no repository secrets are needed for testing.
+
+The coverage website needs GitHub Pages switched on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 The deploy job needs three repository secrets (**Settings → Secrets and variables → Actions**):
 
@@ -141,7 +158,7 @@ When a job fails, open the run and expand the failed step to read Maven's error.
 
 ### Jenkins
 
-The [Jenkinsfile](../Jenkinsfile) runs `clean verify` and keeps the JUnit results, JaCoCo reports and JAR. Use an agent with JDK 17 or later and the Pipeline and JUnit plugins.
+The [Jenkinsfile](../Jenkinsfile) runs `clean verify` and keeps the JUnit results, JaCoCo reports and JAR. Use an agent with JDK 17 or later and the Pipeline and JUnit plugins, and give it the `TEST_DB_URL`, `TEST_DB_USERNAME` and `TEST_DB_PASSWORD` environment variables for an empty test database.
 
 ### SonarQube
 

@@ -15,7 +15,7 @@ Growfin Task Management API was analyzed on **13 December 2026** with SonarQube 
 | Bugs, vulnerabilities, and code smells | 0 bugs, 0 vulnerabilities, 0 code smells |
 | Tests | **150 passed** |
 
-Maven passed 38 unit and controller tests and 112 integration tests with H2 and PostgreSQL 17. JUnit counts each row in a parameterized test as one case. The added cases cover field requirements, length limits, malformed values, filters, and what stays unchanged after a request fails. The service unit tests covered all 75 service lines and all 14 service branches.
+Maven passed 38 unit and controller tests and 112 integration tests. JUnit counts each row in a parameterized test as one case. The added cases cover field requirements, length limits, malformed values, filters, and what stays unchanged after a request fails. The service unit tests covered all 75 service lines and all 14 service branches.
 
 The remaining duplication is in the name and email validations for the separate create-user and update-user request bodies. The scan uses the default Java duplication rules and imports JaCoCo without project coverage exclusions.
 

@@ -14,11 +14,12 @@ The API is not just a local project. It is **live on AWS**, keeps its data in **
 | | |
 | --- | --- |
 | **Live API** | **http://13.238.83.116:9001/api/users** |
+| **Coverage report** | **https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/** |
 | **Built with** | Java 17, Spring Boot 3.5, Spring Data JPA, Hibernate |
-| **Database** | MySQL 8.4 on Amazon RDS (H2 on your own computer) |
+| **Database** | MySQL 8.4 on Amazon RDS. Tests also run on real MySQL and PostgreSQL databases. |
 | **Hosting** | AWS EC2 server in Sydney (`ap-southeast-2`) |
 | **Tests** | 150 tests, 100% line and branch coverage, SonarQube quality gate passed |
-| **CI/CD** | GitHub Actions tests on 3 databases, then deploys to AWS |
+| **CI/CD** | GitHub Actions runs 5 checks, deploys to AWS, then tests the live API |
 | **Monitoring** | Datadog Database Monitoring shows every SQL query |
 
 ## Contents
@@ -62,11 +63,13 @@ All endpoints start with `/api/`. The plain address `http://13.238.83.116:9001/`
 
 | Step | Request | Body (raw JSON) | You should get |
 | --- | --- | --- | --- |
-| 1 | `POST {{baseUrl}}/api/users` | `{"name":"Asha","email":"asha.demo@gmail.com"}` | **201 Created** and the new user's `id` |
+| 1 | `POST {{baseUrl}}/api/users` | `{"name":"Gideon Samuel","email":"gideon.demo@gmail.com"}` | **201 Created** and the new user's `id` |
 | 2 | `POST {{baseUrl}}/api/tasks` | `{"title":"Write report","dueDate":"2027-01-15","assignedUserId":<id from step 1>,"priority":"HIGH"}` | **201 Created**, status `PENDING` |
 | 3 | `GET {{baseUrl}}/api/tasks?status=PENDING` | none | **200 OK** and your task |
 | 4 | `PATCH {{baseUrl}}/api/tasks/<task id>/status` | `{"status":"COMPLETED"}` | **200 OK** |
 | 5 | `DELETE {{baseUrl}}/api/users/<user id>` | none | **409 Conflict**, because the user still has a task |
+
+Each email can be used only once. If step 1 returns **409 Conflict**, the email is already taken, so change it (for example to `gideon.demo2@gmail.com`) and send it again.
 
 The [developer guide](task-management-api/README.md#api-reference) lists every endpoint and every input rule.
 
@@ -160,26 +163,33 @@ The MySQL tables are created by [schema.sql](task-management-api/database/mysql/
 
 ```mermaid
 flowchart TD
-    push(["git push"]) --> h2["Test on H2"]
-    push --> pg["Test on PostgreSQL 17"]
-    push --> my["Test on MySQL 8.4"]
-    h2 --> gate{"All 3 passed,<br/>and the branch is main?"}
-    pg --> gate
-    my --> gate
+    push(["git push"]) --> my["1. Test on MySQL 8.4"]
+    push --> pg["2. Test on PostgreSQL 17"]
+    push --> sec["3. CodeQL security scan"]
+    my --> cov["Publish the JaCoCo report<br/>to GitHub Pages"]
+    my --> api["4. Postman API test<br/>on the packaged JAR"]
+    pg --> api
+    api --> gate{"All checks passed,<br/>and the branch is main?"}
+    sec --> gate
     gate -- "No" --> stop["Stop. Nothing is deployed."]
     gate -- "Yes" --> deploy["Send the tested JAR to EC2"]
     deploy --> health{"Does the API answer<br/>within 2 minutes?"}
-    health -- "Yes" --> live["New version is live"]
     health -- "No" --> rollback["Restore the previous version<br/>and mark the run as failed"]
+    health -- "Yes" --> smoke["5. Smoke test the live API"]
+    smoke --> live["New version is live"]
 ```
 
 | Stage | What it does |
 | --- | --- |
-| **Test on H2** | Builds the app and runs all 150 tests on an in-memory database. Saves the runnable JAR. |
-| **Test on PostgreSQL 17** | Runs the same 150 tests on a temporary PostgreSQL database. |
-| **Test on MySQL 8.4** | Runs the same 150 tests on a temporary MySQL database. |
-| **Deploy to AWS EC2** | Only on `main`, and only if all three test jobs pass. Sends the JAR to the server and checks the live API. |
+| **1. Test on MySQL 8.4** | Builds the app and runs all 150 unit and integration tests on a temporary MySQL database. Saves the runnable JAR. |
+| **2. Test on PostgreSQL 17** | Runs the same tests on a temporary PostgreSQL database, to prove the code is not tied to one database. |
+| **3. CodeQL security scan** | GitHub's CodeQL reads the Java code and looks for security problems such as SQL injection. Findings appear in the repository's **Security** tab. |
+| **4. Postman API test** | Starts the packaged JAR the same way the server does, on a fresh MySQL database built from [schema.sql](task-management-api/database/mysql/schema.sql), and runs all 64 requests of the [Postman collection](task-management-api/postman/task_management_api.postman_collection.json) with Newman. Every response is checked. |
+| **Deploy to AWS EC2** | Only on `main`, and only if all four checks pass. Sends the JAR to the server. |
+| **Publish coverage report** | Only on `main`. Publishes the JaCoCo coverage report as a website: **[open the coverage report](https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/)**. |
+| **5. Smoke test the live API** | Creates a user and a task on the live server, changes the task, then deletes both and checks they are gone. The live data ends as it started. |
 
+Every database in the pipeline is a real database server, the same kind that runs in production. Nothing uses an in-memory stand-in.
 The pipeline also stops if any line or branch of the code is not covered by a test.
 
 Two safety features protect the live server:
@@ -187,7 +197,7 @@ Two safety features protect the live server:
 - **A key that can only deploy.** GitHub's SSH key can run exactly one script on the server, [growfin-deploy.sh](task-management-api/deploy/growfin-deploy.sh). It cannot open a shell or run anything else.
 - **Automatic rollback.** The script keeps the previous version. If the new version does not answer within 2 minutes, it puts the previous version back.
 
-You can watch each run in the repository's **Actions** tab. A [Jenkinsfile](Jenkinsfile) runs the same build and tests on Jenkins.
+You can watch each run in the repository's **Actions** tab. Each run also keeps its test reports, coverage reports and API test results as downloadable artifacts. A [Jenkinsfile](Jenkinsfile) runs the same build and tests on Jenkins.
 
 ## Code quality
 
@@ -204,6 +214,8 @@ You can watch each run in the repository's **Actions** tab. A [Jenkinsfile](Jenk
 - **Unit tests** use JUnit 5 and Mockito to test the business rules with fake repositories.
 - **Integration tests** send real HTTP requests through Spring to a real database and check what was saved.
 - **JaCoCo** measures coverage. The build fails if a single line or branch is untested.
+
+**See the coverage report in your browser:** https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/. It shows every class, with each line coloured green when a test runs it. The pipeline refreshes it on every push to `main`. The unit-test-only report is at [/unit/](https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/unit/).
 
 The full [SonarQube report](task-management-api/reports/sonarqube.md) has the details.
 
@@ -237,7 +249,7 @@ Setup files: [datadog-metrics.sql](task-management-api/database/mysql/datadog-me
 
 ## Run it on your computer
 
-You only need **JDK 17 or later**. On your computer the API uses an H2 database file, so you do not need to install a database.
+You need **JDK 17 or later** and **MySQL 8**.
 
 1. Download the code:
 
@@ -246,30 +258,42 @@ You only need **JDK 17 or later**. On your computer the API uses an H2 database 
    cd Task-Management-API-Mini-project-2-
    ```
 
-2. Start the API (Windows):
+2. Create the database and its tables. In MySQL, as an administrator:
+
+   ```sql
+   CREATE DATABASE task_management_db;
+   CREATE USER 'growfin_app'@'localhost' IDENTIFIED BY 'choose_a_password';
+   GRANT SELECT, INSERT, UPDATE, DELETE ON task_management_db.* TO 'growfin_app'@'localhost';
+   USE task_management_db;
+   SOURCE task-management-api/database/mysql/schema.sql;
+   ```
+
+3. Copy `task-management-api/.env.mysql.example` to `task-management-api/.env.mysql` and put the same password in `MYSQL_PASSWORD`. Git never commits this file.
+
+4. Start the API (Windows):
 
    ```powershell
    .\run.cmd
    ```
 
-3. Open http://localhost:9001/api/users.
+5. Open http://localhost:9001/api/users.
 
-To run every test and create the coverage report:
+The tests need an empty database of their own, because they create and delete their tables. Create one called `growfin_test`, give a user called `growfin_test` all rights on it, then run every test and create the coverage report:
 
 ```powershell
 cd task-management-api
+$env:TEST_DB_PASSWORD = "<growfin_test user's password>"
 .\mvnw.cmd -B clean verify
 ```
 
 Then open `task-management-api/target/site/jacoco/index.html` in your browser.
-
-The [developer guide](task-management-api/README.md) explains how to use PostgreSQL or MySQL on your computer, how the tests are organised, and how to manage the AWS server.
+The [developer guide](task-management-api/README.md) explains how to use PostgreSQL instead, how the tests are organised, and how to manage the AWS server.
 
 ## Project layout
 
 ```text
 .
-├── .github/workflows/ci.yml     CI/CD pipeline (test on 3 databases, then deploy)
+├── .github/workflows/ci.yml     CI/CD pipeline (tests, API test, security scan, deploy)
 ├── Jenkinsfile                  Same build and tests on Jenkins
 ├── run.cmd                      Starts the API on Windows
 └── task-management-api/
@@ -300,13 +324,16 @@ Inside `src/main/java/com/growfin/task_management_api`:
 | --- | --- |
 | **API** | A way for programs to talk to each other. Here, you send HTTP requests and get JSON back. |
 | **REST** | A common style of API that uses URLs for things (`/api/tasks`) and HTTP methods for actions (GET, POST, PUT, PATCH, DELETE). |
-| **JSON** | A text format for data, such as `{"name":"Asha"}`. |
+| **JSON** | A text format for data, such as `{"name":"Gideon Samuel"}`. |
 | **Spring Boot** | A Java framework that makes it quick to build web APIs. |
 | **JPA / Hibernate** | Libraries that turn Java objects into database rows and back. |
 | **EC2** | A virtual server rented from AWS. |
 | **RDS** | A database that AWS runs and backs up for you. |
 | **Security group** | AWS's firewall. It decides who may connect to which port. |
 | **CI/CD** | Automatically testing (CI) and releasing (CD) every change. |
+| **Smoke test** | A quick check, right after a release, that the most important actions still work. |
+| **CodeQL** | GitHub's tool that scans code for security problems. |
+| **Newman** | The command-line runner for Postman collections. |
 | **JAR** | The single file that contains the whole built Java application. |
 | **Code coverage** | The share of the code that the tests actually run. |
 | **Datadog** | A monitoring service that collects metrics from servers and databases. |

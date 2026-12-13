@@ -9,6 +9,7 @@ permissions:
   contents: read
 
 jobs:
+  # 1. Builds the app and runs all unit and integration tests on two real databases.
   build-and-test:
     name: Build and test (${{ matrix.database }})
     runs-on: ubuntu-24.04
@@ -16,29 +17,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        database: [h2, postgres, mysql]
+        database: [mysql, postgres]
 
     services:
-      postgres:
-        image: ${{ matrix.database == 'postgres' && 'postgres:17' || '' }}
-        env:
-          POSTGRES_DB: growfin_test
-          POSTGRES_USER: growfin_test
-          # This password belongs only to the disposable CI database.
-          POSTGRES_PASSWORD: growfin_ci_password
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U growfin_test -d growfin_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-
       mysql:
         image: ${{ matrix.database == 'mysql' && 'mysql:8.4' || '' }}
         env:
           MYSQL_DATABASE: growfin_test
           MYSQL_USER: growfin_test
+          # These passwords belong only to the disposable CI databases.
           MYSQL_PASSWORD: growfin_ci_password
           MYSQL_ROOT_PASSWORD: growfin_ci_root_password
         ports:
@@ -48,6 +35,20 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+
+      postgres:
+        image: ${{ matrix.database == 'postgres' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_DB: growfin_test
+          POSTGRES_USER: growfin_test
+          POSTGRES_PASSWORD: growfin_ci_password
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U growfin_test -d growfin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
 
     defaults:
       run:
@@ -67,22 +68,18 @@ jobs:
             task-management-api/pom.xml
             task-management-api/.mvn/wrapper/maven-wrapper.properties
 
-      - name: Build and test with H2
-        if: matrix.database == 'h2'
-        run: sh ./mvnw -B -e clean verify
-
-      - name: Build and test with PostgreSQL
-        if: matrix.database == 'postgres'
+      - name: Build and test with MySQL 8.4
+        if: matrix.database == 'mysql'
         env:
-          TEST_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/growfin_test
+          TEST_DB_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports['3306'] }}/growfin_test?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=UTC
           TEST_DB_USERNAME: growfin_test
           TEST_DB_PASSWORD: growfin_ci_password
         run: sh ./mvnw -B -e clean verify
 
-      - name: Build and test with MySQL
-        if: matrix.database == 'mysql'
+      - name: Build and test with PostgreSQL 17
+        if: matrix.database == 'postgres'
         env:
-          TEST_DB_URL: jdbc:mysql://127.0.0.1:${{ job.services.mysql.ports['3306'] }}/growfin_test?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=UTC
+          TEST_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/growfin_test
           TEST_DB_USERNAME: growfin_test
           TEST_DB_PASSWORD: growfin_ci_password
         run: sh ./mvnw -B -e clean verify
@@ -98,17 +95,153 @@ jobs:
             task-management-api/target/site/jacoco-unit/**
 
       - name: Upload runnable JAR
-        if: matrix.database == 'h2' && success()
+        if: matrix.database == 'mysql' && success()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: task-management-api
           path: task-management-api/target/*.jar
           if-no-files-found: error
 
-  # Runs only after the H2, PostgreSQL and MySQL jobs all pass on a push to main.
+  # 2. Starts the packaged JAR on MySQL, the same way the server runs it, and sends every Postman request.
+  api-test:
+    name: Postman API test (MySQL)
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: task_management_db
+          MYSQL_USER: growfin_app
+          MYSQL_PASSWORD: growfin_ci_password
+          MYSQL_ROOT_PASSWORD: growfin_ci_root_password
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download the tested JAR
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: task-management-api
+          path: build
+
+      - name: Create the tables from schema.sql
+        run: >-
+          docker exec -i ${{ job.services.mysql.id }}
+          mysql -u growfin_app -pgrowfin_ci_password task_management_db
+          < task-management-api/database/mysql/schema.sql
+
+      - name: Start the API
+        env:
+          MYSQL_PORT: ${{ job.services.mysql.ports['3306'] }}
+          MYSQL_DATABASE: task_management_db
+          MYSQL_USERNAME: growfin_app
+          MYSQL_PASSWORD: growfin_ci_password
+        run: |
+          nohup java -jar build/task-management-api-*.jar --spring.profiles.active=mysql > app.log 2>&1 &
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:9001/api/users
+          echo "The API is running."
+
+      - name: Run the Postman collection
+        run: >-
+          npx --yes newman@6.2.3 run task-management-api/postman/task_management_api.postman_collection.json
+          --env-var baseUrl=http://localhost:9001
+          --reporters cli,junit
+          --reporter-junit-export newman/results.xml
+
+      - name: Upload API test results and app log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: api-test-results
+          path: |
+            newman/results.xml
+            app.log
+
+  # 3. Looks for security problems in the Java code. Findings appear in the repository's Security tab.
+  codeql:
+    name: CodeQL security scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: java-kotlin
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:java-kotlin
+
+  # Publishes the JaCoCo coverage report from the MySQL run as a website on GitHub Pages.
+  coverage-report:
+    name: Publish coverage report
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+
+    steps:
+      - name: Download the MySQL test reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: test-reports-mysql
+          path: reports
+
+      - name: Arrange the report pages
+        run: |
+          # The combined report is the home page. The unit-test-only report is under /unit/.
+          mkdir -p site/unit
+          cp -r reports/site/jacoco/. site/
+          cp -r reports/site/jacoco-unit/. site/unit/
+          test -f site/index.html
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # 4. Runs only after every check above passes on a push to main.
   deploy:
     name: Deploy to AWS EC2
-    needs: build-and-test
+    needs: [build-and-test, api-test, codeql]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -138,7 +271,40 @@ jobs:
           # The server only lets this key run its deploy script, which reads the JAR from stdin.
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "ec2-user@$EC2_HOST" < task-management-api-*.jar
 
-      - name: Check the live API
+      - name: Smoke test the live API
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
-        run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "http://$EC2_HOST:9001/api/users"
+        run: |
+          set -euo pipefail
+          api="http://$EC2_HOST:9001/api"
+          json=(-H 'Content-Type: application/json')
+          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "$api/users"
+
+          # Create a user and a task, change the task, then delete both. The live data ends as it started.
+          user_id=""; task_id=""
+          cleanup() {
+            if [ -n "$task_id" ]; then curl -s -o /dev/null -X DELETE "$api/tasks/$task_id"; fi
+            if [ -n "$user_id" ]; then curl -s -o /dev/null -X DELETE "$api/users/$user_id"; fi
+          }
+          trap cleanup EXIT
+
+          email="pipeline.check.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}@gmail.com"
+          user_id=$(curl -fsS "${json[@]}" -d "{\"name\":\"Gideon Samuel\",\"email\":\"$email\"}" "$api/users" | jq -er .id)
+          echo "Created user $user_id"
+
+          due=$(date -u -d '+7 days' +%F)
+          task_id=$(curl -fsS "${json[@]}" \
+            -d "{\"title\":\"Pipeline smoke test\",\"dueDate\":\"$due\",\"assignedUserId\":$user_id,\"priority\":\"LOW\"}" \
+            "$api/tasks" | jq -er .id)
+          echo "Created task $task_id"
+
+          status=$(curl -fsS "${json[@]}" -X PATCH -d '{"status":"COMPLETED"}' "$api/tasks/$task_id/status" | jq -er .status)
+          test "$status" = COMPLETED
+          curl -fsS "$api/tasks/user/$user_id" | jq -e --argjson id "$task_id" 'map(.id) | index($id) != null' > /dev/null
+          echo "Task status changed to COMPLETED and found in the user's task list"
+
+          curl -fsS -o /dev/null -X DELETE "$api/tasks/$task_id"; task_id=""
+          curl -fsS -o /dev/null -X DELETE "$api/users/$user_id"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$api/users/$user_id"); user_id=""
+          test "$code" = 404
+          echo "Deleted the task and user. The live API works."

@@ -1,3 +1,5 @@
+// The tests need an empty MySQL or PostgreSQL database. Give the Jenkins agent the
+// TEST_DB_URL, TEST_DB_USERNAME and TEST_DB_PASSWORD environment variables for it.
 pipeline {
     agent any
 

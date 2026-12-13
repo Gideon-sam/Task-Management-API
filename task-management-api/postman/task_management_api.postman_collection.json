@@ -1895,7 +1895,7 @@
             "url": "{{baseUrl}}/api/users",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Missing email example\"\n}",
+              "raw": "{\n  \"name\": \"Gideon Samuel\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1934,7 +1934,7 @@
                 "url": "{{baseUrl}}/api/users",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Missing email example\"\n}",
+                  "raw": "{\n  \"name\": \"Gideon Samuel\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -2383,7 +2383,7 @@
             "url": "{{baseUrl}}/api/users",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Example\",\n  \"email\": \"unknown.field@gmail.com\",\n  \"nickname\": \"Not supported\"\n}",
+              "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"unknown.field@gmail.com\",\n  \"nickname\": \"Not supported\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2422,7 +2422,7 @@
                 "url": "{{baseUrl}}/api/users",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Example\",\n  \"email\": \"unknown.field@gmail.com\",\n  \"nickname\": \"Not supported\"\n}",
+                  "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"unknown.field@gmail.com\",\n  \"nickname\": \"Not supported\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -2458,7 +2458,7 @@
             "url": "{{baseUrl}}/api/users/{{userId}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Example\",\n  \"email\": \"example@gmail.com\"\n}",
+              "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"example@gmail.com\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2497,7 +2497,7 @@
                 "url": "{{baseUrl}}/api/users/{{userId}}",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Example\",\n  \"email\": \"example@gmail.com\"\n}",
+                  "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"example@gmail.com\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -2533,7 +2533,7 @@
             "url": "{{baseUrl}}/api/users",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Example\",\n  \"email\": \"example@gmail.com\"\n}",
+              "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"example@gmail.com\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2572,7 +2572,7 @@
                 "url": "{{baseUrl}}/api/users",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Example\",\n  \"email\": \"example@gmail.com\"\n}",
+                  "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"example@gmail.com\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"

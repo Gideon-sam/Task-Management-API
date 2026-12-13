@@ -1,5 +1,5 @@
 -- Run once before starting the updated app against an existing tasks table.
--- Compatible with PostgreSQL and H2. Existing non-null timestamps are preserved.
+-- For PostgreSQL. Existing non-null timestamps are preserved.
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS created_at TIMESTAMP;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP;
 
