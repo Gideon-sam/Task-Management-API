@@ -55,6 +55,46 @@ Open **http://13.238.83.116:9001/api/users**. You will see the list of users as 
 
 All endpoints start with `/api/`. The plain address `http://13.238.83.116:9001/` has no page, so it shows a 404 error. That is expected.
 
+### Live endpoints
+
+Base address: **`http://13.238.83.116:9001`**
+
+These read-only links open straight in your browser. The ids in them belong to records in the live database at the time of writing; if a record has since been deleted, the link correctly returns 404.
+
+| What you get | Live link |
+| --- | --- |
+| All users | [/api/users](http://13.238.83.116:9001/api/users) |
+| One user by id | [/api/users/2](http://13.238.83.116:9001/api/users/2) |
+| A user found by email | [/api/users/search?email=gideon.samuel@gmail.com](http://13.238.83.116:9001/api/users/search?email=gideon.samuel@gmail.com) |
+| All tasks | [/api/tasks](http://13.238.83.116:9001/api/tasks) |
+| One task by id | [/api/tasks/2](http://13.238.83.116:9001/api/tasks/2) |
+| Tasks with a status | [/api/tasks/status/PENDING](http://13.238.83.116:9001/api/tasks/status/PENDING) |
+| Tasks of one user | [/api/tasks/user/3](http://13.238.83.116:9001/api/tasks/user/3) |
+| Filter by status | [/api/tasks?status=PENDING](http://13.238.83.116:9001/api/tasks?status=PENDING) |
+| Filter by priority | [/api/tasks?priority=MEDIUM](http://13.238.83.116:9001/api/tasks?priority=MEDIUM) |
+| Search by title | [/api/tasks?title=demo](http://13.238.83.116:9001/api/tasks?title=demo) |
+| Combine filters | [/api/tasks?status=PENDING&priority=MEDIUM&userId=3](http://13.238.83.116:9001/api/tasks?status=PENDING&priority=MEDIUM&userId=3) |
+| Error example: unknown user | [/api/users/999999](http://13.238.83.116:9001/api/users/999999) returns **404** |
+| Error example: invalid status | [/api/tasks?status=DONE](http://13.238.83.116:9001/api/tasks?status=DONE) returns **400** |
+
+These endpoints change data, so send them from Postman (body as raw JSON):
+
+| Method and URL | Body example | Result |
+| --- | --- | --- |
+| `POST http://13.238.83.116:9001/api/users` | `{"name":"Gideon Samuel","email":"gideon.demo@gmail.com"}` | **201** with the new user |
+| `PUT http://13.238.83.116:9001/api/users/{id}` | `{"name":"Gideon Samuel","email":"gideon.demo@gmail.com"}` | **200** with the updated user |
+| `DELETE http://13.238.83.116:9001/api/users/{id}` | none | **200**, or **409** if the user still has tasks |
+| `POST http://13.238.83.116:9001/api/tasks` | `{"title":"Write report","dueDate":"2027-01-15","assignedUserId":2,"priority":"HIGH"}` | **201** with the new task |
+| `PUT http://13.238.83.116:9001/api/tasks/{id}` | `{"title":"Write report","description":"Final draft","dueDate":"2027-01-20","assignedUserId":2,"status":"IN_PROGRESS","priority":"HIGH"}` | **200** with the updated task |
+| `PATCH http://13.238.83.116:9001/api/tasks/{id}/status` | `{"status":"COMPLETED"}` | **200** with the new status |
+| `DELETE http://13.238.83.116:9001/api/tasks/{id}` | none | **200** |
+
+### JaCoCo coverage report
+
+The test coverage report opens in your browser: **https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/**
+
+It lists every class with the share of lines and branches the tests run (100%). Click a class, then a method, to see its source code with each line coloured green when tests run it. The pipeline publishes a fresh report on every push to `main`.
+
 ### In Postman
 
 1. Import [the Postman collection](task-management-api/postman/task_management_api.postman_collection.json).
