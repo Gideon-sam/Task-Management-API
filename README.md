@@ -13,13 +13,13 @@ The API is not just a local project. It is **live on AWS**, keeps its data in **
 
 | | |
 | --- | --- |
-| 🌐 **Live API** | **http://13.238.83.116:9001/api/users** |
-| ☕ **Built with** | Java 17, Spring Boot 3.5, Spring Data JPA, Hibernate |
-| 🗄️ **Database** | MySQL 8.4 on Amazon RDS (H2 on your own computer) |
-| ☁️ **Hosting** | AWS EC2 server in Sydney (`ap-southeast-2`) |
-| ✅ **Tests** | 150 tests, 100% line and branch coverage, SonarQube quality gate passed |
-| 🚀 **CI/CD** | GitHub Actions tests on 3 databases, then deploys to AWS |
-| 📈 **Monitoring** | Datadog Database Monitoring shows every SQL query |
+| **Live API** | **http://13.238.83.116:9001/api/users** |
+| **Built with** | Java 17, Spring Boot 3.5, Spring Data JPA, Hibernate |
+| **Database** | MySQL 8.4 on Amazon RDS (H2 on your own computer) |
+| **Hosting** | AWS EC2 server in Sydney (`ap-southeast-2`) |
+| **Tests** | 150 tests, 100% line and branch coverage, SonarQube quality gate passed |
+| **CI/CD** | GitHub Actions tests on 3 databases, then deploys to AWS |
+| **Monitoring** | Datadog Database Monitoring shows every SQL query |
 
 ## Contents
 
@@ -74,16 +74,16 @@ The [developer guide](task-management-api/README.md#api-reference) lists every e
 
 ```mermaid
 flowchart LR
-    user(["👤 You<br/>browser or Postman"])
-    github["🐙 GitHub Actions<br/>CI/CD pipeline"]
-    datadog["📈 Datadog<br/>Database Monitoring"]
+    user(["You<br/>browser or Postman"])
+    github["GitHub Actions<br/>CI/CD pipeline"]
+    datadog["Datadog<br/>Database Monitoring"]
 
-    subgraph aws["☁️ AWS cloud · Sydney"]
-        subgraph ec2["🖥️ EC2 server · t3.small"]
-            app["☕ Spring Boot API<br/>port 9001"]
-            agent["🐶 Datadog Agent"]
+    subgraph aws["AWS cloud · Sydney"]
+        subgraph ec2["EC2 server · t3.small"]
+            app["Spring Boot API<br/>port 9001"]
+            agent["Datadog Agent"]
         end
-        rds[("🗄️ Amazon RDS<br/>MySQL 8.4<br/>private")]
+        rds[("Amazon RDS<br/>MySQL 8.4<br/>private")]
     end
 
     user -->|"HTTP request"| app
@@ -105,10 +105,10 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    actor You as 👤 You (Postman)
-    participant API as ☕ Spring Boot API
-    participant DB as 🗄️ MySQL on RDS
-    participant DD as 📈 Datadog
+    actor You as You (Postman)
+    participant API as Spring Boot API
+    participant DB as MySQL on RDS
+    participant DD as Datadog
 
     You->>API: POST /api/tasks with title, dueDate, assignedUserId, priority
     API->>API: Check the JSON (required fields, valid values)
@@ -160,17 +160,17 @@ The MySQL tables are created by [schema.sql](task-management-api/database/mysql/
 
 ```mermaid
 flowchart TD
-    push(["git push"]) --> h2["🧪 Test on H2"]
-    push --> pg["🧪 Test on PostgreSQL 17"]
-    push --> my["🧪 Test on MySQL 8.4"]
+    push(["git push"]) --> h2["Test on H2"]
+    push --> pg["Test on PostgreSQL 17"]
+    push --> my["Test on MySQL 8.4"]
     h2 --> gate{"All 3 passed,<br/>and the branch is main?"}
     pg --> gate
     my --> gate
-    gate -- "No" --> stop["⛔ Stop. Nothing is deployed."]
-    gate -- "Yes" --> deploy["🚀 Send the tested JAR to EC2"]
+    gate -- "No" --> stop["Stop. Nothing is deployed."]
+    gate -- "Yes" --> deploy["Send the tested JAR to EC2"]
     deploy --> health{"Does the API answer<br/>within 2 minutes?"}
-    health -- "Yes" --> live["✅ New version is live"]
-    health -- "No" --> rollback["↩️ Restore the previous version<br/>and mark the run as failed"]
+    health -- "Yes" --> live["New version is live"]
+    health -- "No" --> rollback["Restore the previous version<br/>and mark the run as failed"]
 ```
 
 | Stage | What it does |
@@ -195,7 +195,7 @@ You can watch each run in the repository's **Actions** tab. A [Jenkinsfile](Jenk
 
 | Measure | Result |
 | --- | --- |
-| SonarQube quality gate | ✅ Passed |
+| SonarQube quality gate | Passed |
 | Issues (bugs, vulnerabilities, code smells) | 0 |
 | Test coverage | 100% of lines and branches |
 | Duplicated code | 1.8% |
@@ -218,10 +218,10 @@ The full [SonarQube report](task-management-api/reports/sonarqube.md) has the de
 
 How the data is kept safe:
 
-- 🔒 **The database is private.** It has no public internet address. Only the EC2 server can reach it.
-- 🔐 **Every connection is encrypted and verified.** The API checks Amazon's certificate and the database's hostname (`sslMode=VERIFY_IDENTITY`).
-- 🪪 **The API has only the rights it needs.** Its MySQL user can read and change rows, but it cannot change or delete tables.
-- 🙈 **No secrets in Git.** Passwords and keys are kept in GitHub secrets and in server files that Git ignores.
+- **The database is private.** It has no public internet address. Only the EC2 server can reach it.
+- **Every connection is encrypted and verified.** The API checks Amazon's certificate and the database's hostname (`sslMode=VERIFY_IDENTITY`).
+- **The API has only the rights it needs.** Its MySQL user can read and change rows, but it cannot change or delete tables.
+- **No secrets in Git.** Passwords and keys are kept in GitHub secrets and in server files that Git ignores.
 
 ## Monitoring with Datadog
 
