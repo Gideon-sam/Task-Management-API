@@ -19,8 +19,8 @@ sudo install -o growfin -g growfin -m 640 "$NEW" "$APP"
 sudo systemctl restart growfin-task-api
 
 for _ in $(seq 1 40); do
-    if curl -fs -o /dev/null http://localhost:9001/api/users; then
-        echo "Deployed. The API answered on port 9001."
+    if curl -fs -o /dev/null http://localhost:8081/actuator/health; then
+        echo "Deployed. The API is healthy on port 8081 (nginx serves it on 9001)."
         exit 0
     fi
     sleep 3
