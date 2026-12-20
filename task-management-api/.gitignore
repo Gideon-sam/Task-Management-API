@@ -3,6 +3,9 @@
 !.env.example
 !.env.mysql.example
 !.env.rds.example
+# JWT signing keys: generated on each machine, never committed.
+keys/
+*.pem
 target/
 .scannerwork/
 .sonar/

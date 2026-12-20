@@ -8,6 +8,7 @@ import com.growfin.task_management_api.entity.Task;
 import com.growfin.task_management_api.entity.User;
 import com.growfin.task_management_api.enums.TaskPriority;
 import com.growfin.task_management_api.enums.TaskStatus;
+import com.growfin.task_management_api.exception.ForbiddenException;
 import com.growfin.task_management_api.exception.ResourceNotFoundException;
 import com.growfin.task_management_api.mapper.TaskMapper;
 import com.growfin.task_management_api.repository.TaskRepository;
@@ -69,8 +70,9 @@ public class TaskService {
         return TaskMapper.toResponse(findTask(id));
     }
 
-    public TaskResponse updateTask(Long id, UpdateTaskRequest request) {
+    public TaskResponse updateTask(Long id, UpdateTaskRequest request, Long currentUserId) {
         Task task = findTask(id);
+        checkOwner(task, currentUserId);
         // Validate the assignee before changing the saved task.
         User assignee = findUser(request.assignedUserId());
         task.updateDetails(request.title(), request.description(), request.dueDate(),
@@ -79,15 +81,25 @@ public class TaskService {
         return TaskMapper.toResponse(taskRepository.save(task));
     }
 
-    public TaskResponse updateTaskStatus(Long id, UpdateTaskStatusRequest request) {
+    public TaskResponse updateTaskStatus(Long id, UpdateTaskStatusRequest request, Long currentUserId) {
         Task task = findTask(id);
+        checkOwner(task, currentUserId);
         task.setStatus(request.status());
         task.setUpdatedAt(currentUtcTime());
         return TaskMapper.toResponse(taskRepository.save(task));
     }
 
-    public void deleteTask(Long id) {
-        taskRepository.delete(findTask(id));
+    public void deleteTask(Long id, Long currentUserId) {
+        Task task = findTask(id);
+        checkOwner(task, currentUserId);
+        taskRepository.delete(task);
+    }
+
+    // A task belongs to the user it is assigned to. Only that user may change or delete it.
+    private void checkOwner(Task task, Long currentUserId) {
+        if (!task.getAssignedTo().getId().equals(currentUserId)) {
+            throw new ForbiddenException("You can only change or delete your own tasks");
+        }
     }
 
     private LocalDateTime currentUtcTime() {

@@ -31,7 +31,7 @@ class UserBodyValidationIT extends ApiTestSupport {
     @CsvSource({"100, 201", "101, 400"})
     void createEnforcesTheNameLengthLimit(int length, int expectedStatus) throws Exception {
         String body = json.createObjectNode().put("name", "a".repeat(length))
-                .put("email", TEST_EMAIL).toString();
+                .put("email", TEST_EMAIL).put("password", PASSWORD).toString();
 
         mvc.perform(post(USERS).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().is(expectedStatus));

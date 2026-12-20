@@ -8,6 +8,7 @@ import com.growfin.task_management_api.entity.Task;
 import com.growfin.task_management_api.entity.User;
 import com.growfin.task_management_api.enums.TaskPriority;
 import com.growfin.task_management_api.enums.TaskStatus;
+import com.growfin.task_management_api.exception.ForbiddenException;
 import com.growfin.task_management_api.exception.ResourceNotFoundException;
 import com.growfin.task_management_api.repository.TaskRepository;
 import com.growfin.task_management_api.repository.UserRepository;
@@ -37,6 +38,9 @@ class TaskServiceTest {
     // Fixed sample values, so every test uses the same dates.
     private static final LocalDate DUE_DATE = LocalDate.of(2026, 12, 18);
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 1, 1, 12, 0);
+    // The logged-in user who owns the sample task (user 1), and a different user.
+    private static final Long OWNER = 1L;
+    private static final Long SOMEONE_ELSE = 2L;
     @Mock
     private TaskRepository tasks;
     @Mock
@@ -180,7 +184,7 @@ class TaskServiceTest {
                 TaskStatus.IN_PROGRESS, TaskPriority.MEDIUM, DUE_DATE, 2L);
 
         // ACT: update task 7.
-        TaskResponse result = service.updateTask(7L, request);
+        TaskResponse result = service.updateTask(7L, request, OWNER);
 
         // ASSERT
         assertEquals("Run demo", result.title());            // new title, spaces removed
@@ -199,7 +203,7 @@ class TaskServiceTest {
         when(tasks.save(existing)).thenReturn(existing);
 
         // ACT: mark task 7 as COMPLETED.
-        TaskResponse result = service.updateTaskStatus(7L, new UpdateTaskStatusRequest(TaskStatus.COMPLETED));
+        TaskResponse result = service.updateTaskStatus(7L, new UpdateTaskStatusRequest(TaskStatus.COMPLETED), OWNER);
 
         // ASSERT
         assertEquals(TaskStatus.COMPLETED, result.status());  // status changed
@@ -216,7 +220,7 @@ class TaskServiceTest {
         when(tasks.findById(7L)).thenReturn(Optional.of(existing));
 
         // ACT: delete task 7.
-        service.deleteTask(7L);
+        service.deleteTask(7L, OWNER);
 
         // ASSERT: the database was asked to delete exactly that task.
         verify(tasks).delete(existing);
@@ -233,7 +237,7 @@ class TaskServiceTest {
                 TaskStatus.PENDING, TaskPriority.HIGH, DUE_DATE, 2L);
 
         // ACT + ASSERT: the update must fail with "not found".
-        assertThrows(ResourceNotFoundException.class, () -> service.updateTask(7L, request));
+        assertThrows(ResourceNotFoundException.class, () -> service.updateTask(7L, request, OWNER));
 
         // ASSERT: the user database was never used.
         verifyNoInteractions(users);
@@ -250,7 +254,7 @@ class TaskServiceTest {
                 TaskStatus.COMPLETED, TaskPriority.LOW, DUE_DATE, 2L);
 
         // ACT + ASSERT: the update must fail with "not found".
-        assertThrows(ResourceNotFoundException.class, () -> service.updateTask(7L, request));
+        assertThrows(ResourceNotFoundException.class, () -> service.updateTask(7L, request, OWNER));
 
         // ASSERT: the task kept its old title and old user, and nothing was saved.
         assertEquals("Practice tests", existing.getTitle());
@@ -265,7 +269,7 @@ class TaskServiceTest {
         UpdateTaskStatusRequest request = new UpdateTaskStatusRequest(TaskStatus.COMPLETED);
 
         // ACT + ASSERT: changing its status must fail with "not found".
-        assertThrows(ResourceNotFoundException.class, () -> service.updateTaskStatus(7L, request));
+        assertThrows(ResourceNotFoundException.class, () -> service.updateTaskStatus(7L, request, OWNER));
 
         // ASSERT: nothing was saved.
         verify(tasks, never()).save(any());
@@ -277,9 +281,48 @@ class TaskServiceTest {
         when(tasks.findById(7L)).thenReturn(Optional.empty());
 
         // ACT + ASSERT: deleting it must fail with "not found".
-        assertThrows(ResourceNotFoundException.class, () -> service.deleteTask(7L));
+        assertThrows(ResourceNotFoundException.class, () -> service.deleteTask(7L, OWNER));
 
         // ASSERT: delete was never called.
+        verify(tasks, never()).delete(any());
+    }
+
+    // ---------- Ownership: only the user a task is assigned to may change or delete it ----------
+
+    @Test
+    void anotherUserCannotReplaceTheTask() {
+        // ARRANGE: task 7 belongs to user 1.
+        Task existing = savedTask();
+        when(tasks.findById(7L)).thenReturn(Optional.of(existing));
+        UpdateTaskRequest request = new UpdateTaskRequest("Taken over", null,
+                TaskStatus.PENDING, TaskPriority.LOW, DUE_DATE, SOMEONE_ELSE);
+
+        // ACT + ASSERT: user 2 is refused (403 in the API).
+        assertThrows(ForbiddenException.class, () -> service.updateTask(7L, request, SOMEONE_ELSE));
+
+        // ASSERT: the task is unchanged and nothing was saved.
+        assertEquals("Practice tests", existing.getTitle());
+        verify(tasks, never()).save(any());
+    }
+
+    @Test
+    void anotherUserCannotChangeTheStatus() {
+        Task existing = savedTask();
+        when(tasks.findById(7L)).thenReturn(Optional.of(existing));
+
+        assertThrows(ForbiddenException.class, () -> service.updateTaskStatus(7L,
+                new UpdateTaskStatusRequest(TaskStatus.COMPLETED), SOMEONE_ELSE));
+
+        assertEquals(TaskStatus.PENDING, existing.getStatus());
+        verify(tasks, never()).save(any());
+    }
+
+    @Test
+    void anotherUserCannotDeleteTheTask() {
+        when(tasks.findById(7L)).thenReturn(Optional.of(savedTask()));
+
+        assertThrows(ForbiddenException.class, () -> service.deleteTask(7L, SOMEONE_ELSE));
+
         verify(tasks, never()).delete(any());
     }
 
