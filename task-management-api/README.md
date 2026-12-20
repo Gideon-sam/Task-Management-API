@@ -43,7 +43,7 @@ A database created before the status index existed needs [add-task-status-index.
    .\run.cmd "-Dspring-boot.run.profiles=postgres"
    ```
 
-This profile lets Hibernate create and update the tables. For an older schema that lacks the task timestamp columns, run [restore-task-timestamps.sql](database/restore-task-timestamps.sql).
+This profile lets Hibernate create and update the tables.
 
 Git ignores every `.env` file except the `*.example` templates. Never commit a real password.
 
@@ -115,8 +115,6 @@ $env:TEST_DB_USERNAME = "growfin_test"
 $env:TEST_DB_PASSWORD = "<test database password>"
 .\mvnw.cmd -B clean verify
 ```
-
-[TaskTimestampMigrationIT](src/test/java/com/growfin/task_management_api/TaskTimestampMigrationIT.java) checks [restore-task-timestamps.sql](database/restore-task-timestamps.sql), which is written for PostgreSQL. It runs on PostgreSQL and is reported as skipped on MySQL.
 
 ### Where to start reading the tests
 
