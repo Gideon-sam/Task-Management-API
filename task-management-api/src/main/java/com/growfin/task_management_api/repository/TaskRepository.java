@@ -9,7 +9,6 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 
 public interface TaskRepository extends JpaRepository<Task, Long> {
-    // The title cast gives PostgreSQL a text type even when the filter is null.
     @Query("""
             SELECT t FROM Task t JOIN FETCH t.assignedTo
             WHERE (:status IS NULL OR t.status = :status)

@@ -25,25 +25,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/*
- * UNIT TESTS FOR UserService
- *
- * UserService holds the business rules for users. These tests check those rules WITHOUT a real database.
- * Instead of real repositories, Mockito gives the service fake ones ("mocks"). A mock answers only what
- * the test tells it to, using when(...).thenReturn(...).
- *
- * Every test has three steps:
- *   1. ARRANGE - tell the fakes what to answer
- *   2. ACT     - call the real service method
- *   3. ASSERT  - check the result (assertEquals, assertThrows) or what the fakes were asked (verify)
- *
- * Words used below:
- *   assertEquals(expected, actual) - the two values must be equal, otherwise the test fails
- *   assertThrows(Error, () -> ...) - the code must throw that error
- *   verify(mock).method(...)       - the fake WAS asked to do this
- *   verify(mock, never())...       - the fake was NEVER asked to do this (for example, nothing was saved)
- *   verifyNoInteractions(mock)     - the fake was not used at all
- */
 @ExtendWith(MockitoExtension.class) // Turns on Mockito, so the @Mock fields below become fakes.
 class UserServiceTest {
     // A fake user database.
@@ -65,7 +46,6 @@ class UserServiceTest {
 
     // ---------- Creating a user ----------
 
-    // Happy path: the name is trimmed and the email is made lower case before saving.
     @Test
     void createTrimsTheNameAndLowercasesTheEmail() {
         // Arrange: the fake repository returns the user it was asked to save.
@@ -247,9 +227,6 @@ class UserServiceTest {
         verify(users, never()).delete(any());
     }
 
-    // ---------- Helper: sample data used by the tests above ----------
-
-    // A user who is "already in the database": id 1, name Gideon, email gideon@gmail.com.
     private User gideon() {
         User user = new User();
         user.setId(1L);

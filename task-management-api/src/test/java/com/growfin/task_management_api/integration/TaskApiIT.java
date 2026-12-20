@@ -72,6 +72,8 @@ class TaskApiIT extends ApiTestSupport {
                 .andExpect(jsonPath("$[0].id").value(taskId));
     }
 
+    // Verify that multiple search filters work together correctly
+    // and that % is treated as a literal character in the title.
     @Test
     void combinesFiltersAndTreatsPercentAsPartOfTheTitle() throws Exception {
         long userId = createUser("gideon@gmail.com");

@@ -97,6 +97,8 @@ class ApiValidationIT extends ApiTestSupport {
         assertEquals("PENDING", tasks.findById(id).orElseThrow().getStatus().name());
     }
 
+    // Expects: HTTP/1.1 405 Method Not Allowed
+    //          Allow: GET, PUT, DELETE
     @Test
     void preservesTheAllowedMethodsHeaderFor405() throws Exception {
         mvc.perform(patch(USER_BY_ID, 1))
@@ -104,6 +106,7 @@ class ApiValidationIT extends ApiTestSupport {
                 .andExpect(header().string("Allow", containsString("PUT")));
     }
 
+    // The API accepts only application/json, so plain text returns 415.
     @Test
     void rejectsNonJsonContentWith415() throws Exception {
         mvc.perform(post(USERS).contentType(MediaType.TEXT_PLAIN).content("Gideon"))

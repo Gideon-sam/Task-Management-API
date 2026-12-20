@@ -45,6 +45,9 @@ class TaskChangesIT extends ApiTestSupport {
         assertEquals(newStatus, tasks.findById(taskId).orElseThrow().getStatus());
     }
 
+    // Creates a task assigned to a valid user, then tries to reassign it to a user
+    // that does not exist (999). Expects 404, and checks that the saved title and
+    // status did not change.
     @Test
     void rejectedReassignmentLeavesTheSavedTaskIntact() throws Exception {
         long userId = createUser(TEST_EMAIL);
