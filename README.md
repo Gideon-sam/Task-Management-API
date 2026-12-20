@@ -1,6 +1,6 @@
 # Growfin Task Management API
 
-[![CI/CD](https://github.com/Gideon-sam/Task-Management-API-Mini-project-2-/actions/workflows/ci.yml/badge.svg)](https://github.com/Gideon-sam/Task-Management-API-Mini-project-2-/actions/workflows/ci.yml)
+[![CI/CD](https://github.com/Gideon-sam/Task-Management-API/actions/workflows/ci.yml/badge.svg)](https://github.com/Gideon-sam/Task-Management-API/actions/workflows/ci.yml)
 ![Java 17](https://img.shields.io/badge/Java-17-orange)
 ![Spring Boot 3.5](https://img.shields.io/badge/Spring%20Boot-3.5-6DB33F)
 ![MySQL 8.4](https://img.shields.io/badge/MySQL-8.4-4479A1)
@@ -14,7 +14,7 @@ The API is not just a local project. It is **live on AWS**, keeps its data in **
 | | |
 | --- | --- |
 | **Live API** | **http://13.238.83.116:9001/api/users** |
-| **Coverage report** | **https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/** |
+| **Coverage report** | **https://gideon-sam.github.io/Task-Management-API/** |
 | **Built with** | Java 17, Spring Boot 3.5, Spring Data JPA, Hibernate |
 | **Database** | MySQL 8.4 on Amazon RDS. Tests also run on real MySQL and PostgreSQL databases. |
 | **Hosting** | AWS EC2 server in Sydney (`ap-southeast-2`) |
@@ -91,7 +91,7 @@ These endpoints change data, so send them from Postman (body as raw JSON):
 
 ### JaCoCo coverage report
 
-The test coverage report opens in your browser: **https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/**
+The test coverage report opens in your browser: **https://gideon-sam.github.io/Task-Management-API/**
 
 It lists every class with the share of lines and branches the tests run (100%). Click a class, then a method, to see its source code with each line coloured green when tests run it. The pipeline publishes a fresh report on every push to `main`.
 
@@ -226,7 +226,7 @@ flowchart TD
 | **3. CodeQL security scan** | GitHub's CodeQL reads the Java code and looks for security problems such as SQL injection. Findings appear in the repository's **Security** tab. |
 | **4. Postman API test** | Starts the packaged JAR the same way the server does, on a fresh MySQL database built from [schema.sql](task-management-api/database/mysql/schema.sql), and runs all 64 requests of the [Postman collection](task-management-api/postman/task_management_api.postman_collection.json) with Newman. Every response is checked. |
 | **Deploy to AWS EC2** | Only on `main`, and only if all four checks pass. Sends the JAR to the server. |
-| **Publish coverage report** | Only on `main`. Publishes the JaCoCo coverage report as a website: **[open the coverage report](https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/)**. |
+| **Publish coverage report** | Only on `main`. Publishes the JaCoCo coverage report as a website: **[open the coverage report](https://gideon-sam.github.io/Task-Management-API/)**. |
 | **5. Smoke test the live API** | Creates a user and a task on the live server, changes the task, then deletes both and checks they are gone. The live data ends as it started. |
 
 Every database in the pipeline is a real database server, the same kind that runs in production. Nothing uses an in-memory stand-in.
@@ -257,7 +257,7 @@ You can watch each run in the repository's **Actions** tab. Each run also keeps 
 - **PIT mutation testing** checks that the tests would actually catch bugs. It makes 42 small changes ("mutants") to the service code, such as deleting a line or flipping a condition, and the unit tests catch **all 42 (100%)**. How to run it: [developer guide](task-management-api/README.md#mutation-testing-with-pit).
 - **JMeter load test** measures speed under load: creating and reading tasks with 100 virtual users. See [jmeter/README.md](task-management-api/jmeter/README.md).
 
-**See the coverage report in your browser:** https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/. It shows every class, with each line coloured green when a test runs it. The pipeline refreshes it on every push to `main`. The unit-test-only report is at [/unit/](https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/unit/).
+**See the coverage report in your browser:** https://gideon-sam.github.io/Task-Management-API/. It shows every class, with each line coloured green when a test runs it. The pipeline refreshes it on every push to `main`. The unit-test-only report is at [/unit/](https://gideon-sam.github.io/Task-Management-API/unit/).
 
 The full [SonarQube report](task-management-api/reports/sonarqube.md) has the details.
 
@@ -296,8 +296,8 @@ You need **JDK 17 or later** and **MySQL 8**.
 1. Download the code:
 
    ```powershell
-   git clone https://github.com/Gideon-sam/Task-Management-API-Mini-project-2-.git
-   cd Task-Management-API-Mini-project-2-
+   git clone https://github.com/Gideon-sam/Task-Management-API.git
+   cd Task-Management-API
    ```
 
 2. Create the database and its tables. In MySQL, as an administrator:

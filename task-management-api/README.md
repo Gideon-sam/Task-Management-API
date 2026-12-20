@@ -102,7 +102,7 @@ $env:TEST_DB_PASSWORD = "choose_a_test_password"
 | **Integration tests** (`*IT`, run by Failsafe) | [User, task and validation tests](src/test/java/com/growfin/task_management_api/integration) send real HTTP requests through Spring and check both the response and what was saved, in a real MySQL or PostgreSQL database. |
 | **Coverage** | JaCoCo merges unit and integration results. The build fails if any line or branch of production code is not tested. Nothing is excluded. |
 
-The latest coverage report from the pipeline is online at **https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/** (unit tests only: [/unit/](https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/unit/)). After `clean verify` on your computer, open these files in your browser:
+The latest coverage report from the pipeline is online at **https://gideon-sam.github.io/Task-Management-API/** (unit tests only: [/unit/](https://gideon-sam.github.io/Task-Management-API/unit/)). After `clean verify` on your computer, open these files in your browser:
 
 - [target/site/jacoco/index.html](target/site/jacoco/index.html) for combined coverage
 - [target/site/jacoco-unit/index.html](target/site/jacoco-unit/index.html) for unit-test coverage only
@@ -153,7 +153,7 @@ If VS Code underlines code that compiles with `mvnw.cmd clean test-compile`, run
 | **Build and test (postgres)** | The same on a temporary PostgreSQL 17 database. |
 | **Postman API test (MySQL)** | Creates a fresh MySQL database from [schema.sql](database/mysql/schema.sql), starts the tested JAR with the `mysql` profile, and runs every request in the [Postman collection](postman/task_management_api.postman_collection.json) with Newman. Uploads the Newman results and the app log. |
 | **CodeQL security scan** | Scans the Java code for security problems. Results appear under the repository's **Security** tab, in **Code scanning**. |
-| **Publish coverage report** | On `main` only. Publishes the MySQL job's JaCoCo report to GitHub Pages: https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/ |
+| **Publish coverage report** | On `main` only. Publishes the MySQL job's JaCoCo report to GitHub Pages: https://gideon-sam.github.io/Task-Management-API/ |
 | **Deploy to AWS EC2** | On `main` only, after the build, API test and security scan all pass. Sends the JAR to the server, then runs a smoke test on the live API: it creates a user and a task, completes the task, deletes both and checks they are gone. |
 
 Each job starts its own temporary database, so no repository secrets are needed for testing.
