@@ -160,6 +160,8 @@ Each job starts its own temporary database, so no repository secrets are needed 
 
 The coverage website needs GitHub Pages switched on once: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
+If **Publish coverage report** fails with `Multiple artifacts named "github-pages" were unexpectedly found`, the job was re-run inside the same run, which uploads a second copy of the report. Start a fresh run instead: **Actions → Growfin Task API CI → Run workflow** on `main`, or push a new commit.
+
 The deploy job needs three repository secrets (**Settings → Secrets and variables → Actions**):
 
 | Secret | Value |
