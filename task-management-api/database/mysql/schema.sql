@@ -19,5 +19,6 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at DATETIME(6) NOT NULL,
     PRIMARY KEY (id),
     KEY idx_tasks_assigned_to (assigned_to_id),
+    KEY idx_tasks_status (status),
     CONSTRAINT fk_tasks_assigned_to FOREIGN KEY (assigned_to_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs;

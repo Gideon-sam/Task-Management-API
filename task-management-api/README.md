@@ -31,6 +31,8 @@ The API listens on `http://localhost:9001`. Open `/api/users` to check that it i
 
 The `mysql` and `rds` profiles only validate the tables. They never change them, so the schema file is the single source of truth.
 
+A database created before the status index existed needs [add-task-status-index.sql](database/mysql/add-task-status-index.sql) run once, as an account that can change tables. It adds `idx_tasks_status`, which the status endpoints and the `status` filter use.
+
 ### PostgreSQL
 
 1. Create an empty database, for example `task_management_db`.
