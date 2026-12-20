@@ -116,6 +116,16 @@ $env:TEST_DB_PASSWORD = "<test database password>"
 .\mvnw.cmd -B clean verify
 ```
 
+### Mutation testing with PIT
+
+Coverage shows which lines the tests *run*. [PIT](https://pitest.org/) checks whether the tests would *notice* a bug. It changes the service code in small ways, for example removing a call to `setEmail` or turning `>` into `>=`, and reruns the unit tests against each change. A change that makes a test fail is "killed"; one that passes every test "survived" and points to a missing assertion.
+
+```powershell
+.\mvnw.cmd test-compile org.pitest:pitest-maven:mutationCoverage "-Djacoco.skip=true"
+```
+
+It needs no database and takes a few minutes. Open `target\pit-reports\index.html` for the report. The current result for `UserService` and `TaskService` is **42 of 42 mutants killed (100%)**, with 100% line coverage. PIT is not part of `verify`, so it never slows down the normal build or CI.
+
 ### Where to start reading the tests
 
 1. `UserServiceTest.createTrimsTheNameAndLowercasesTheEmail` shows a unit test step by step. `@Mock` creates fake repositories, `when(...).thenReturn(...)` sets their answers, and `verify(...)` checks which calls the service made.

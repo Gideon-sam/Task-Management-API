@@ -151,6 +151,22 @@ class UserServiceTest {
         verify(users).existsByEmailIgnoreCaseAndIdNot("gideon@gmail.com", 1L);
     }
 
+    // A user can move to a new email that nobody else has.
+    @Test
+    void updateSavesANewEmail() {
+        // ARRANGE: user 1 exists, nobody else has the new email, and saving returns the user.
+        User existing = gideon();
+        when(users.findById(1L)).thenReturn(Optional.of(existing));
+        when(users.save(existing)).thenReturn(existing);
+
+        // ACT: change the email (written in capitals).
+        UserResponse result = service.updateUser(1L, new UpdateUserRequest("Gideon", "Gideon.Samuel@gmail.com"));
+
+        // ASSERT: the new email was cleaned to lower case and stored on the user.
+        assertEquals("gideon.samuel@gmail.com", result.email());
+        assertEquals("gideon.samuel@gmail.com", existing.getEmail());
+    }
+
     // A user cannot take an email that belongs to someone else.
     @Test
     void updateRejectsAnEmailThatBelongsToSomeoneElse() {

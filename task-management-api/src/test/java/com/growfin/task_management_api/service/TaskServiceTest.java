@@ -187,6 +187,7 @@ class TaskServiceTest {
         assertEquals("Ana", result.assignedUserName());      // now assigned to user 2
         assertEquals(TaskPriority.MEDIUM, result.priority()); // new priority
         assertEquals(CREATED_AT, result.createdAt());        // creation time did NOT change
+        assertTrue(result.updatedAt().isAfter(CREATED_AT));  // "last updated" time moved forward
     }
 
     // PATCH (status only): changes the status and nothing else.

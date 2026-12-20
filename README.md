@@ -18,7 +18,7 @@ The API is not just a local project. It is **live on AWS**, keeps its data in **
 | **Built with** | Java 17, Spring Boot 3.5, Spring Data JPA, Hibernate |
 | **Database** | MySQL 8.4 on Amazon RDS. Tests also run on real MySQL and PostgreSQL databases. |
 | **Hosting** | AWS EC2 server in Sydney (`ap-southeast-2`) |
-| **Tests** | 149 tests, 100% line and branch coverage, SonarQube quality gate passed |
+| **Tests** | 150 tests, 100% line and branch coverage, SonarQube quality gate passed |
 | **CI/CD** | GitHub Actions runs 5 checks, deploys to AWS, then tests the live API |
 | **Monitoring** | Datadog Database Monitoring shows every SQL query |
 
@@ -221,7 +221,7 @@ flowchart TD
 
 | Stage | What it does |
 | --- | --- |
-| **1. Test on MySQL 8.4** | Builds the app and runs all 149 unit and integration tests on a temporary MySQL database. Saves the runnable JAR. |
+| **1. Test on MySQL 8.4** | Builds the app and runs all 150 unit and integration tests on a temporary MySQL database. Saves the runnable JAR. |
 | **2. Test on PostgreSQL 17** | Runs the same tests on a temporary PostgreSQL database, to prove the code is not tied to one database. |
 | **3. CodeQL security scan** | GitHub's CodeQL reads the Java code and looks for security problems such as SQL injection. Findings appear in the repository's **Security** tab. |
 | **4. Postman API test** | Starts the packaged JAR the same way the server does, on a fresh MySQL database built from [schema.sql](task-management-api/database/mysql/schema.sql), and runs all 64 requests of the [Postman collection](task-management-api/postman/task_management_api.postman_collection.json) with Newman. Every response is checked. |
@@ -249,11 +249,12 @@ You can watch each run in the repository's **Actions** tab. Each run also keeps 
 | Issues (bugs, vulnerabilities, code smells) | 0 |
 | Test coverage | 100% of lines and branches |
 | Duplicated code | 1.8% |
-| Tests | 149 passed: 38 unit tests and 111 integration tests |
+| Tests | 150 passed: 39 unit tests and 111 integration tests |
 
 - **Unit tests** use JUnit 5 and Mockito to test the business rules with fake repositories.
 - **Integration tests** send real HTTP requests through Spring to a real database and check what was saved.
 - **JaCoCo** measures coverage. The build fails if a single line or branch is untested.
+- **PIT mutation testing** checks that the tests would actually catch bugs. It makes 42 small changes ("mutants") to the service code, such as deleting a line or flipping a condition, and the unit tests catch **all 42 (100%)**. How to run it: [developer guide](task-management-api/README.md#mutation-testing-with-pit).
 
 **See the coverage report in your browser:** https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/. It shows every class, with each line coloured green when a test runs it. The pipeline refreshes it on every push to `main`. The unit-test-only report is at [/unit/](https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/unit/).
 
