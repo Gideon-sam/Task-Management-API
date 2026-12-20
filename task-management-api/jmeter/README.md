@@ -14,8 +14,8 @@ Raw results (`results/`) are generated on each run. Git ignores them.
 
 ## What the test does
 
-1. **Setup thread group** creates one user (`POST /api/users`) and shares its ID with all virtual users.
-2. **Load thread group**: every virtual user repeats, for each loop:
+1. **Setup thread group** creates one user (`POST /api/users`), logs in as that user (`POST /api/auth/login`), and shares the user's ID and token with all virtual users.
+2. **Load thread group**: every virtual user sends the token in an `Authorization: Bearer` header and repeats, for each loop:
    - `POST /api/tasks`, asserts `201 Created` and extracts the new task ID
    - `GET /api/tasks/{id}`, asserts `200 OK`
 
@@ -27,7 +27,9 @@ All parameters are JMeter properties, so they can be changed without editing the
 | `rampup` | `10` | Seconds until all users have started |
 | `loops` | `5` | Iterations per user (each iteration is 2 requests) |
 | `host` | `localhost` | API host |
-| `port` | `9001` | API port |
+| `port` | `8081` | API port |
+
+The test talks to the app on 8081, not to nginx on 8080. All virtual users share one IP address, so nginx's limit of 5 requests a second would turn almost every request into a 429 and measure nothing but the limit. The token lasts 15 minutes, which is far longer than a run.
 
 Every run creates real users and tasks. Point it at a local or test database, **never at the live server**.
 
