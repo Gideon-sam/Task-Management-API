@@ -1,5 +1,6 @@
 # Runs the API on the EC2 server. Install as /etc/systemd/system/growfin-task-api.service.
-# /opt/growfin holds the JAR, .env.rds and rds-truststore.p12.
+# /opt/growfin holds the JAR, .env.rds, rds-truststore.p12 and keys/ (the JWT key pair).
+# The app listens on 8081, which the firewall keeps closed. nginx (nginx/nginx.conf) serves it on 9001.
 [Unit]
 Description=Growfin Task Management API
 After=network-online.target

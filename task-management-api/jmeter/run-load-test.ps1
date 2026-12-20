@@ -11,7 +11,7 @@ param(
     [int]$Loops = 5,
     [int]$RampUp = 10,
     [string]$TargetHost = "localhost",
-    [int]$Port = 9001
+    [int]$Port = 8081
 )
 
 $ErrorActionPreference = "Stop"

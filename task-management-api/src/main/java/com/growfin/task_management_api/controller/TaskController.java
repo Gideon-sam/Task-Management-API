@@ -11,6 +11,8 @@ import com.growfin.task_management_api.service.TaskService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -63,20 +65,28 @@ public class TaskController {
         return taskService.getTasksByUserId(userId);
     }
 
+    // The checked token is passed in as "jwt". Its "sub" claim is the ID of the logged-in user.
     @PutMapping("/{id}")
-    public TaskResponse updateTask(@PathVariable @Positive Long id, @Valid @RequestBody UpdateTaskRequest request) {
-        return taskService.updateTask(id, request);
+    public TaskResponse updateTask(@PathVariable @Positive Long id, @Valid @RequestBody UpdateTaskRequest request,
+                                   @AuthenticationPrincipal Jwt jwt) {
+        return taskService.updateTask(id, request, currentUserId(jwt));
     }
 
     @PatchMapping("/{id}/status")
     public TaskResponse updateTaskStatus(@PathVariable @Positive Long id,
-                                         @Valid @RequestBody UpdateTaskStatusRequest request) {
-        return taskService.updateTaskStatus(id, request);
+                                         @Valid @RequestBody UpdateTaskStatusRequest request,
+                                         @AuthenticationPrincipal Jwt jwt) {
+        return taskService.updateTaskStatus(id, request, currentUserId(jwt));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<DeleteResponse> deleteTask(@PathVariable @Positive Long id) {
-        taskService.deleteTask(id);
+    public ResponseEntity<DeleteResponse> deleteTask(@PathVariable @Positive Long id,
+                                                     @AuthenticationPrincipal Jwt jwt) {
+        taskService.deleteTask(id, currentUserId(jwt));
         return ResponseEntity.ok(new DeleteResponse(id, "Task deleted successfully"));
+    }
+
+    private static Long currentUserId(Jwt jwt) {
+        return Long.valueOf(jwt.getSubject());
     }
 }

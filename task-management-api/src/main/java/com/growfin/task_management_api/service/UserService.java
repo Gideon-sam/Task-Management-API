@@ -9,6 +9,7 @@ import com.growfin.task_management_api.exception.ResourceNotFoundException;
 import com.growfin.task_management_api.mapper.UserMapper;
 import com.growfin.task_management_api.repository.TaskRepository;
 import com.growfin.task_management_api.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,10 +23,13 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository userRepository, TaskRepository taskRepository) {
+    public UserService(UserRepository userRepository, TaskRepository taskRepository,
+                       PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.taskRepository = taskRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public UserResponse createUser(UserRequest request) {
@@ -36,6 +40,7 @@ public class UserService {
         User user = new User();
         user.setName(request.name().strip());
         user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
         return UserMapper.toResponse(userRepository.save(user));
     }
 

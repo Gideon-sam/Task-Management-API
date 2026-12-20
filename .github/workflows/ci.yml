@@ -154,14 +154,18 @@ jobs:
           MYSQL_USERNAME: growfin_app
           MYSQL_PASSWORD: growfin_ci_password
         run: |
+          # A throwaway key pair for signing login tokens. The app reads keys/*.pem by default.
+          mkdir -p keys
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/jwt-private.pem
+          openssl pkey -in keys/jwt-private.pem -pubout -out keys/jwt-public.pem
           nohup java -jar build/task-management-api-*.jar --spring.profiles.active=mysql > app.log 2>&1 &
-          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:9001/api/users
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:8081/actuator/health
           echo "The API is running."
 
       - name: Run the Postman collection
         run: >-
           npx --yes newman@6.2.3 run task-management-api/postman/task_management_api.postman_collection.json
-          --env-var baseUrl=http://localhost:9001
+          --env-var baseUrl=http://localhost:8081
           --reporters cli,junit
           --reporter-junit-export newman/results.xml
 
@@ -250,7 +254,7 @@ jobs:
       cancel-in-progress: false
     environment:
       name: production
-      url: http://13.238.83.116:9001/api/users
+      url: http://13.238.83.116:9001/api/
 
     steps:
       - name: Download the tested JAR
@@ -277,34 +281,49 @@ jobs:
         run: |
           set -euo pipefail
           api="http://$EC2_HOST:9001/api"
-          json=(-H 'Content-Type: application/json')
-          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null "$api/users"
+          # nginx allows 5 requests a second per IP. curl retries a 429 after a short wait.
+          call() { curl -fsS --retry 5 --retry-delay 1 "$@"; }
+          # Wait for the new version to start. Until then nginx answers 502.
+          code=""
+          for attempt in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$api/tasks" || true)
+            [ "$code" = 401 ] && break
+            sleep 3
+          done
+          test "$code" = 401
+          echo "Requests without a token are refused with 401"
 
-          # Create a user and a task, change the task, then delete both. The live data ends as it started.
-          user_id=""; task_id=""
+          # Sign up, log in, create a task, change it, then delete both. The live data ends as it started.
+          user_id=""; task_id=""; auth=()
           cleanup() {
-            if [ -n "$task_id" ]; then curl -s -o /dev/null -X DELETE "$api/tasks/$task_id"; fi
-            if [ -n "$user_id" ]; then curl -s -o /dev/null -X DELETE "$api/users/$user_id"; fi
+            if [ -n "$task_id" ]; then curl -s -o /dev/null --retry 5 --retry-delay 1 "${auth[@]}" -X DELETE "$api/tasks/$task_id"; fi
+            if [ -n "$user_id" ]; then curl -s -o /dev/null --retry 5 --retry-delay 1 "${auth[@]}" -X DELETE "$api/users/$user_id"; fi
           }
           trap cleanup EXIT
 
+          json=(-H 'Content-Type: application/json')
           email="pipeline.check.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}@gmail.com"
-          user_id=$(curl -fsS "${json[@]}" -d "{\"name\":\"Gideon Samuel\",\"email\":\"$email\"}" "$api/users" | jq -er .id)
+          password="Pipeline-${GITHUB_RUN_ID}-check"
+          user_id=$(call "${json[@]}" -d "{\"name\":\"Gideon Samuel\",\"email\":\"$email\",\"password\":\"$password\"}" "$api/users" | jq -er .id)
           echo "Created user $user_id"
 
+          token=$(call "${json[@]}" -d "{\"username\":\"$email\",\"password\":\"$password\"}" "$api/auth/login" | jq -er .accessToken)
+          auth=(-H "Authorization: Bearer $token")
+          echo "Logged in and received a token"
+
           due=$(date -u -d '+7 days' +%F)
-          task_id=$(curl -fsS "${json[@]}" \
+          task_id=$(call "${json[@]}" "${auth[@]}" \
             -d "{\"title\":\"Pipeline smoke test\",\"dueDate\":\"$due\",\"assignedUserId\":$user_id,\"priority\":\"LOW\"}" \
             "$api/tasks" | jq -er .id)
           echo "Created task $task_id"
 
-          status=$(curl -fsS "${json[@]}" -X PATCH -d '{"status":"COMPLETED"}' "$api/tasks/$task_id/status" | jq -er .status)
+          status=$(call "${json[@]}" "${auth[@]}" -X PATCH -d '{"status":"COMPLETED"}' "$api/tasks/$task_id/status" | jq -er .status)
           test "$status" = COMPLETED
-          curl -fsS "$api/tasks/user/$user_id" | jq -e --argjson id "$task_id" 'map(.id) | index($id) != null' > /dev/null
+          call "${auth[@]}" "$api/tasks/user/$user_id" | jq -e --argjson id "$task_id" 'map(.id) | index($id) != null' > /dev/null
           echo "Task status changed to COMPLETED and found in the user's task list"
 
-          curl -fsS -o /dev/null -X DELETE "$api/tasks/$task_id"; task_id=""
-          curl -fsS -o /dev/null -X DELETE "$api/users/$user_id"
-          code=$(curl -s -o /dev/null -w '%{http_code}' "$api/users/$user_id"); user_id=""
+          call -o /dev/null "${auth[@]}" -X DELETE "$api/tasks/$task_id"; task_id=""
+          call -o /dev/null "${auth[@]}" -X DELETE "$api/users/$user_id"
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 1 "${auth[@]}" "$api/users/$user_id"); user_id=""
           test "$code" = 404
           echo "Deleted the task and user. The live API works."

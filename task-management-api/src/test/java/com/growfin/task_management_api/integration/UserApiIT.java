@@ -24,7 +24,7 @@ class UserApiIT extends ApiTestSupport {
     @Test
     void createsAUserWithNormalizedValues() throws Exception {
         mvc.perform(post(USERS).contentType(MediaType.APPLICATION_JSON).content("""
-                        {"name":"  Gideon  ","email":"  GIDEON@GMAIL.COM  "}
+                        {"name":"  Gideon  ","email":"  GIDEON@GMAIL.COM  ","password":"Secret-password-1"}
                         """))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", startsWith(USERS + "/")))
@@ -70,7 +70,7 @@ class UserApiIT extends ApiTestSupport {
         createUser("gideon@gmail.com");
 
         mvc.perform(post(USERS).contentType(MediaType.APPLICATION_JSON).content("""
-                        {"name":"Other user","email":"GIDEON@gmail.com"}
+                        {"name":"Other user","email":"GIDEON@gmail.com","password":"Secret-password-1"}
                         """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("A user with this email already exists"));

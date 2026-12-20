@@ -12,7 +12,17 @@ Install JDK 17 or later and a database server. The API always uses a real databa
 | **PostgreSQL** | Running against a PostgreSQL server instead. | See [PostgreSQL](#postgresql) |
 | **Amazon RDS** | The live server. It runs with the `rds` profile. | See [AWS server](#aws-server) |
 
-The API listens on `http://localhost:9001`. Open `/api/users` to check that it is running.
+The API listens on `http://localhost:8081`. Open `http://localhost:8081/actuator/health` to check that it is running. In front of it, [nginx](#nginx-and-the-rate-limit) listens on 8080 and limits each client to 5 requests a second.
+
+Before the first run, create the key pair that signs login tokens. Run this once from `task-management-api` in Git Bash (Git for Windows includes `openssl`):
+
+```bash
+mkdir keys
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/jwt-private.pem
+openssl pkey -in keys/jwt-private.pem -pubout -out keys/jwt-public.pem
+```
+
+Git ignores `keys/` and every `.pem` file. Never commit the private key: anyone who has it can sign tokens. To keep the keys elsewhere, set `JWT_PRIVATE_KEY` and `JWT_PUBLIC_KEY`, for example `file:C:/secrets/jwt-private.pem`.
 
 ### MySQL on your computer
 
@@ -33,6 +43,8 @@ The `mysql` and `rds` profiles only validate the tables. They never change them,
 
 A database created before the status index existed needs [add-task-status-index.sql](database/mysql/add-task-status-index.sql) run once, as an account that can change tables. It adds `idx_tasks_status`, which the status endpoints and the `status` filter use.
 
+A database created before login existed needs [add-user-password.sql](database/mysql/add-user-password.sql) run once in the same way. It adds the `password_hash` column. Users created before then have no password and cannot log in until they are created again.
+
 ### PostgreSQL
 
 1. Create an empty database, for example `task_management_db`.
@@ -49,11 +61,12 @@ Git ignores every `.env` file except the `*.example` templates. Never commit a r
 
 ## API reference
 
-Send JSON with `Content-Type: application/json` for POST, PUT and PATCH. The [Postman collection](postman/task_management_api.postman_collection.json) has a ready-made request for every row, plus 38 error cases. Set its `baseUrl` variable to `http://localhost:9001`, or to `http://13.238.83.116:9001` for the live server.
+Send JSON with `Content-Type: application/json` for POST, PUT and PATCH. The [Postman collection](postman/task_management_api.postman_collection.json) has a ready-made request for every row, 38 error cases, and 9 security requests. It logs in for you and sends the token with every later request. Set its `baseUrl` variable to `http://localhost:8081` (the app), `http://localhost:8080` (through nginx), or `http://13.238.83.116:9001` for the live server.
 
 | Method and path | What it does |
 | --- | --- |
-| POST `/api/users` | Creates a user from `name` and `email`. Returns 201 with the user and a `Location` header. |
+| POST `/api/auth/login` | Checks `username` (the user's email) and `password`. Returns 200 with `accessToken`, `tokenType` (`Bearer`) and `expiresIn` (900 seconds). Open, no token needed. |
+| POST `/api/users` | Signs up a user from `name`, `email` and `password` (8 to 72 characters). Returns 201 with the user and a `Location` header. The password is stored only as a BCrypt hash and never returned. Open, no token needed. |
 | GET `/api/users` | Returns all users. |
 | GET `/api/users/{id}` | Returns one user, or 404. |
 | GET `/api/users/search?email=gideon.samuel@gmail.com` | Finds a user by email, ignoring upper and lower case. Returns 404 if there is none. |
@@ -68,13 +81,59 @@ Send JSON with `Content-Type: application/json` for POST, PUT and PATCH. The [Po
 | PATCH `/api/tasks/{id}/status` | Changes only the status, for example `{"status":"COMPLETED"}`. |
 | DELETE `/api/tasks/{id}` | Deletes the task. |
 
+### Log in and use the token
+
+Every other `/api/` request needs the token from login in an `Authorization` header:
+
+```bash
+curl -X POST http://localhost:8081/api/users -H "Content-Type: application/json" \
+  -d '{"name":"Gideon Samuel","email":"gideon.samuel@gmail.com","password":"Choose-a-password-1"}'
+curl -X POST http://localhost:8081/api/auth/login -H "Content-Type: application/json" \
+  -d '{"username":"gideon.samuel@gmail.com","password":"Choose-a-password-1"}'
+curl http://localhost:8081/api/tasks -H "Authorization: Bearer <accessToken>"
+```
+
+- The token is a JWT signed with RS256 using the private key. Its `sub` claim is the user's ID, `iss` is `growfin-task-api`, and it expires 15 minutes after login.
+- The app checks every request with the public key: the signature, the expiry and the issuer. A missing, invalid or expired token returns **401** with the usual JSON error body.
+- A wrong username or password also returns 401, with the same message for both, so nobody can find out which emails exist.
+- **403**: only the user a task is assigned to can update (PUT or PATCH) or delete it. Anyone who is logged in can read it.
+- The API is stateless: it creates no session and sets no cookie. Each request carries its own token.
+- Open without a token: `POST /api/auth/login`, `POST /api/users` (sign-up) and `GET /actuator/health`.
+
 Rules for input:
 
 - IDs are positive numbers. Dates use `YYYY-MM-DD`.
 - `status` is `PENDING`, `IN_PROGRESS` or `COMPLETED`. `priority` is `LOW`, `MEDIUM` or `HIGH`.
 - Emails must be Gmail addresses. An email that another user already has returns 409.
 - Unknown JSON fields, numbers sent as text, and other invalid input return 400.
-- Every error has the same JSON shape: `status`, `error`, `message`, `path` and `timestamp`.
+- Every error has the same JSON shape: `status`, `error`, `message`, `path` and `timestamp`. The one exception is nginx's 429, described below.
+
+## nginx and the rate limit
+
+[nginx/nginx.conf](nginx/nginx.conf) puts nginx in front of the app:
+
+- It listens on **8080** (and on 9001, the port the AWS firewall opens) and forwards every `/api/` request to the app on 8081.
+- It allows each client IP **5 requests a second**, plus a burst of 5. Anything over that gets **429 Too Many Requests** with the body `{"error":"Too many requests"}` and never reaches the app. (nginx answers 503 by default; `limit_req_status 429` changes that.)
+- nginx does not check tokens. The app does that itself, so requests sent straight to 8081 are just as protected.
+
+On Windows, download nginx from [nginx.org](https://nginx.org/en/download.html), unzip it, copy `nginx.conf` over `conf\nginx.conf`, and from the nginx folder run:
+
+```powershell
+start nginx            # start it
+.\nginx.exe -t         # check the config after a change
+.\nginx.exe -s reload  # apply the change
+.\nginx.exe -s quit    # stop it
+```
+
+If nginx does not start, another program may already use port 8080 (`netstat -ano | findstr :8080` shows which). Stop that program, or change `listen 8080` to a free port.
+
+To see the limit, send 20 requests at once from Git Bash. About 10 pass and the rest return 429:
+
+```bash
+for i in $(seq 1 20); do curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8080/api/tasks & done; wait
+```
+
+The requests that pass return 401 because they carry no token. That is expected: the limit counts every request, logged in or not.
 
 ## Tests and coverage
 
@@ -98,8 +157,8 @@ $env:TEST_DB_PASSWORD = "choose_a_test_password"
 
 | Test type | What it checks |
 | --- | --- |
-| **Unit tests** (`*Test`, run by Surefire) | [Service tests](src/test/java/com/growfin/task_management_api/service) check the business rules with mock repositories. The [controller test](src/test/java/com/growfin/task_management_api/controller/ApiControllerTest.java) checks HTTP behaviour with a mock service. Exception-handler tests cover server errors that a real database rarely produces. |
-| **Integration tests** (`*IT`, run by Failsafe) | [User, task and validation tests](src/test/java/com/growfin/task_management_api/integration) send real HTTP requests through Spring and check both the response and what was saved, in a real MySQL or PostgreSQL database. |
+| **Unit tests** (`*Test`, run by Surefire) | [Service tests](src/test/java/com/growfin/task_management_api/service) check the business rules with mock repositories. The [controller test](src/test/java/com/growfin/task_management_api/controller/ApiControllerTest.java) checks HTTP behaviour with a mock service. Login and the "own tasks only" rule are tested here too. Exception-handler tests cover server errors that a real database rarely produces. |
+| **Integration tests** (`*IT`, run by Failsafe) | [User, task, validation and security tests](src/test/java/com/growfin/task_management_api/integration) send real HTTP requests through Spring and check both the response and what was saved, in a real MySQL or PostgreSQL database. Each request carries a token for the first user the test creates. [SecurityIT](src/test/java/com/growfin/task_management_api/integration/SecurityIT.java) checks login, each kind of bad token (missing, malformed, wrong key, expired, wrong issuer) and the 403 rule. The tests make their own throwaway keys, so `keys/` is not needed. |
 | **Coverage** | JaCoCo merges unit and integration results. The build fails if any line or branch of production code is not tested. Nothing is excluded. |
 
 The latest coverage report from the pipeline is online at **https://gideon-sam.github.io/Task-Management-API/** (unit tests only: [/unit/](https://gideon-sam.github.io/Task-Management-API/unit/)). After `clean verify` on your computer, open these files in your browser:
@@ -124,7 +183,7 @@ Coverage shows which lines the tests *run*. [PIT](https://pitest.org/) checks wh
 .\mvnw.cmd test-compile org.pitest:pitest-maven:mutationCoverage "-Djacoco.skip=true"
 ```
 
-It needs no database and takes a few minutes. Open `target\pit-reports\index.html` for the report. The current result for `UserService` and `TaskService` is **42 of 42 mutants killed (100%)**, with 100% line coverage. PIT is not part of `verify`, so it never slows down the normal build or CI.
+It needs no database and takes a few minutes. Open `target\pit-reports\index.html` for the report. The current result for `UserService`, `TaskService` and `AuthService` is **54 of 54 mutants killed (100%)**, with 100% line coverage. PIT is not part of `verify`, so it never slows down the normal build or CI.
 
 ### Load test
 
@@ -151,10 +210,10 @@ If VS Code underlines code that compiles with `mvnw.cmd clean test-compile`, run
 | --- | --- |
 | **Build and test (mysql)** | Runs `clean verify` on a temporary MySQL 8.4 database: all tests plus the 100% coverage check. Uploads the JUnit and JaCoCo reports and the runnable JAR. |
 | **Build and test (postgres)** | The same on a temporary PostgreSQL 17 database. |
-| **Postman API test (MySQL)** | Creates a fresh MySQL database from [schema.sql](database/mysql/schema.sql), starts the tested JAR with the `mysql` profile, and runs every request in the [Postman collection](postman/task_management_api.postman_collection.json) with Newman. Uploads the Newman results and the app log. |
+| **Postman API test (MySQL)** | Creates a fresh MySQL database from [schema.sql](database/mysql/schema.sql), makes a throwaway JWT key pair, starts the tested JAR with the `mysql` profile, and runs every request in the [Postman collection](postman/task_management_api.postman_collection.json) with Newman. Uploads the Newman results and the app log. |
 | **CodeQL security scan** | Scans the Java code for security problems. Results appear under the repository's **Security** tab, in **Code scanning**. |
 | **Publish coverage report** | On `main` only. Publishes the MySQL job's JaCoCo report to GitHub Pages: https://gideon-sam.github.io/Task-Management-API/ |
-| **Deploy to AWS EC2** | On `main` only, after the build, API test and security scan all pass. Sends the JAR to the server, then runs a smoke test on the live API: it creates a user and a task, completes the task, deletes both and checks they are gone. |
+| **Deploy to AWS EC2** | On `main` only, after the build, API test and security scan all pass. Sends the JAR to the server, then runs a smoke test on the live API through nginx: it checks that a request without a token gets 401, signs up, logs in, creates a task, completes it, deletes both and checks they are gone. |
 
 Each job starts its own temporary database, so no repository secrets are needed for testing.
 
@@ -199,6 +258,8 @@ The live API runs on an EC2 server and uses an Amazon RDS MySQL database that on
 | `/opt/growfin/task-management-api.jar` | The running app |
 | `/opt/growfin/.env.rds` | Database host, user and password (from [.env.rds.example](.env.rds.example)) |
 | `/opt/growfin/rds-truststore.p12` | Amazon's RDS certificates, made by [New-RdsTruststore.ps1](database/mysql/New-RdsTruststore.ps1) |
+| `/opt/growfin/keys/` | `jwt-private.pem` and `jwt-public.pem`, the key pair that signs and checks login tokens. Made on the server and readable only by `growfin` |
+| `/etc/nginx/nginx.conf` | [nginx.conf](nginx/nginx.conf): serves the API on port 9001 with the rate limit and forwards to the app on 8081 |
 | `/etc/systemd/system/growfin-task-api.service` | [growfin-task-api.service](deploy/growfin-task-api.service): runs the JAR with the `rds` profile |
 | `/usr/local/bin/growfin-deploy` | [growfin-deploy.sh](deploy/growfin-deploy.sh): swaps the JAR and rolls back if the API does not start |
 | `/etc/datadog-agent/conf.d/mysql.d/conf.yaml` | Datadog check, from [datadog-rds.mysql.yaml.example](database/mysql/datadog-rds.mysql.yaml.example) |
@@ -217,6 +278,7 @@ On the server:
 systemctl status growfin-task-api          # is the API running?
 sudo journalctl -u growfin-task-api -f     # follow the API's log
 sudo systemctl restart growfin-task-api    # restart the API
+sudo nginx -t && sudo systemctl reload nginx   # check and apply an nginx.conf change
 sudo datadog-agent status                  # Datadog Agent and MySQL check health
 ```
 
@@ -232,15 +294,17 @@ ssh -i growfin-key.pem ec2-user@13.238.83.116 /usr/local/bin/growfin-deploy < ta
 1. **RDS.** Create a MySQL 8.4 instance that is not publicly accessible, using a parameter group with `performance_schema = 1`. Connect it to the EC2 instance.
 2. **EC2.** On Amazon Linux 2023, install `java-17-amazon-corretto-headless`. Create a `growfin` system user and the `/opt/growfin` folder.
 3. **Database.** As the RDS master user, run [schema.sql](database/mysql/schema.sql). Create `growfin_app` with `SELECT, INSERT, UPDATE, DELETE` on `task_management_db` and `REQUIRE SSL`. Create `datadog` with `REQUIRE SSL` and run [datadog-metrics.sql](database/mysql/datadog-metrics.sql).
-4. **App.** Copy the JAR, `.env.rds` and `rds-truststore.p12` to `/opt/growfin`, owned by `growfin`. Install the service file, then run `sudo systemctl enable --now growfin-task-api`.
-5. **Datadog.** Install Agent 7, download the [RDS CA bundle](https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem) to `/etc/datadog-agent/rds-global-bundle.pem`, and install the MySQL check configuration.
-6. **Deploys.** Install `growfin-deploy.sh` as `/usr/local/bin/growfin-deploy`. Add the deploy key to `~ec2-user/.ssh/authorized_keys` as `command="/usr/local/bin/growfin-deploy",restrict ssh-ed25519 ...`.
+4. **App.** Copy the JAR, `.env.rds` and `rds-truststore.p12` to `/opt/growfin`, owned by `growfin`. Make the JWT keys in `/opt/growfin/keys` with the `openssl` commands from [Run the API](#run-the-api), owned by `growfin`, with `chmod 600` on the private key. Install the service file, then run `sudo systemctl enable --now growfin-task-api`.
+5. **nginx.** Run `sudo dnf install -y nginx`, copy [nginx.conf](nginx/nginx.conf) to `/etc/nginx/nginx.conf`, then `sudo nginx -t` and `sudo systemctl enable --now nginx`. The security group opens only 9001 and 22, so the app's own port 8081 stays private.
+6. **Datadog.** Install Agent 7, download the [RDS CA bundle](https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem) to `/etc/datadog-agent/rds-global-bundle.pem`, and install the MySQL check configuration.
+7. **Deploys.** Install `growfin-deploy.sh` as `/usr/local/bin/growfin-deploy`. Add the deploy key to `~ec2-user/.ssh/authorized_keys` as `command="/usr/local/bin/growfin-deploy",restrict ssh-ed25519 ...`.
 
 ## Design choices
 
 - **Single responsibility.** Controllers handle HTTP. Services hold business rules and transactions. Repositories query the database. Mappers turn entities into API responses.
 - **Dependency inversion where it helps tests.** Services receive repository interfaces through their constructors. Spring Data supplies the real implementations, and Mockito supplies fakes in unit tests.
 - **Singleton scope.** Spring creates one stateless controller and service of each kind and manages their lifecycle.
+- **Stateless security.** Spring Security checks the token on every request. The app keeps no session, so nothing about a user is stored between requests.
 - **Builder.** `ResponseEntity.status(...).headers(...).body(...)` builds error responses. MockMvc request builders let a test set parameters, headers and a body step by step.
 - **Simple factory methods.** `UserMapper.toResponse` and `TaskMapper.toResponse` build response objects outside the business logic.
 - **Task edits in one place.** Create and update both call `Task.updateDetails`. Request validation stays in the request classes, and looking up the assigned user stays in the service.

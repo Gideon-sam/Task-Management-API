@@ -19,9 +19,17 @@ public final class UserRequest {
     @Size(max = 254, message = "Email must be at most 254 characters")
     private final String email;
 
-    public UserRequest(@JsonProperty("name") String name, @JsonProperty("email") String email) {
+    // BCrypt uses at most 72 bytes of a password, so longer ones are refused rather than cut short.
+    @JsonProperty("password")
+    @NotBlank(message = "Password must not be blank")
+    @Size(min = 8, max = 72, message = "Password must be 8 to 72 characters")
+    private final String password;
+
+    public UserRequest(@JsonProperty("name") String name, @JsonProperty("email") String email,
+                       @JsonProperty("password") String password) {
         this.name = name;
         this.email = email == null ? null : email.strip();
+        this.password = password;
     }
 
     public String name() {
@@ -30,6 +38,10 @@ public final class UserRequest {
 
     public String email() {
         return email;
+    }
+
+    public String password() {
+        return password;
     }
 }
 

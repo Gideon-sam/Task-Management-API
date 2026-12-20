@@ -1,14 +1,14 @@
 {
   "info": {
     "name": "Growfin Task Management API",
-    "description": "Edit literal request bodies directly. Base URL: http://localhost:9001. Create User and copy its returned ID into task bodies. Users use full PUT with name/email. Tasks use full PUT with title/status/priority/dueDate/assignedUserId and optional description. PATCH /api/tasks/{id}/status changes only status. Run Users, Tasks, Task Filters, Error Cases, then Delete and Verify. Deletes send immediately and return JSON confirmations. Use an unused Gmail address for new users; error cases that test duplicate email must use an existing email.",
+    "description": "Run the folders in order. Create User signs up, Log In saves a JWT in {{accessToken}}, and every later request sends it as \"Authorization: Bearer <token>\". baseUrl points at the app (8081). Through nginx (8080) the same requests work, but more than 5 per second per IP get 429.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_postman_id": "b32791dd-7242-4e40-8790-23bd868d49fd"
   },
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:9001"
+      "value": "http://localhost:8081"
     },
     {
       "key": "userId",
@@ -21,6 +21,18 @@
     {
       "key": "userEmail",
       "value": "gideon.samuel@gmail.com"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "otherToken",
+      "value": ""
+    },
+    {
+      "key": "otherUserId",
+      "value": ""
     }
   ],
   "item": [
@@ -40,14 +52,17 @@
             "url": "{{baseUrl}}/api/users",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"gideon.samuel@gmail.com\"\n}",
+              "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"gideon.samuel@gmail.com\",\n  \"password\": \"Demo-password-1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Edit the literal values directly in Body > raw > JSON. For task assignment use the actual existing user ID. No script changes this body."
+            "description": "Edit the literal values directly in Body > raw > JSON. For task assignment use the actual existing user ID. No script changes this body.",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "event": [
             {
@@ -66,6 +81,50 @@
                   "    if (sent.email !== undefined) pm.expect(user.email).to.eql(sent.email.trim().toLowerCase());",
                   "  });",
                   "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log In",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Open endpoint. The username is the email. Saves the RS256 token in {{accessToken}} for the rest of the run.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"gideon.samuel@gmail.com\",\n  \"password\": \"Demo-password-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const login = pm.response.json();",
+                  "pm.test(\"Bearer token valid for 15 minutes\", function () {",
+                  "  pm.expect(login.tokenType).to.eql(\"Bearer\");",
+                  "  pm.expect(login.expiresIn).to.eql(900);",
+                  "  pm.expect(login.accessToken.split(\".\")).to.have.lengthOf(3);",
+                  "});",
+                  "pm.collectionVariables.set(\"accessToken\", login.accessToken);"
                 ]
               }
             }
@@ -647,7 +706,7 @@
             "url": "{{baseUrl}}/api/users",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"gideon.samuel@gmail.com\"\n}",
+              "raw": "{\n  \"name\": \"Gideon Samuel\",\n  \"email\": \"gideon.samuel@gmail.com\",\n  \"password\": \"Demo-password-1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3051,6 +3110,324 @@
       "description": "Sendable error requests for invalid create/update bodies, missing records, conflicts and HTTP method/content-type errors. Run before cleanup."
     },
     {
+      "name": "Security (9 requests)",
+      "item": [
+        {
+          "name": "No Token Returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/tasks",
+            "description": "Expected HTTP 401 with a JSON body.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Consistent error response\", function () {",
+                  "  const error = pm.response.json();",
+                  "  [\"timestamp\", \"status\", \"error\", \"message\", \"path\"].forEach(key => pm.expect(error).to.have.property(key));",
+                  "});",
+                  "pm.test(\"Explains the token problem\", function () {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Missing, invalid or expired token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid Token Returns 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/tasks",
+            "description": "Expected HTTP 401: the signature check fails.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "not-a-real-token",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Consistent error response\", function () {",
+                  "  const error = pm.response.json();",
+                  "  [\"timestamp\", \"status\", \"error\", \"message\", \"path\"].forEach(key => pm.expect(error).to.have.property(key));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong Password Returns 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Expected HTTP 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"gideon.samuel@gmail.com\",\n  \"password\": \"Wrong-password-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Consistent error response\", function () {",
+                  "  const error = pm.response.json();",
+                  "  [\"timestamp\", \"status\", \"error\", \"message\", \"path\"].forEach(key => pm.expect(error).to.have.property(key));",
+                  "});",
+                  "pm.test(\"Same message for any wrong login\", function () {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Invalid username or password\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health Check Is Open",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Open without a token.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Status UP\", function () { pm.expect(pm.response.json().status).to.eql(\"UP\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Second User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users",
+            "description": "A second user, to show the 403 rule.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ana Second\",\n  \"email\": \"ana.second@gmail.com\",\n  \"password\": \"Demo-password-2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.collectionVariables.set(\"otherUserId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log In As Second User",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Saves {{otherToken}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"ana.second@gmail.com\",\n  \"password\": \"Demo-password-2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set(\"otherToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Second User Cannot Update Task Returns 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/status",
+            "description": "Expected HTTP 403: the task belongs to the first user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{otherToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Consistent error response\", function () {",
+                  "  const error = pm.response.json();",
+                  "  [\"timestamp\", \"status\", \"error\", \"message\", \"path\"].forEach(key => pm.expect(error).to.have.property(key));",
+                  "});",
+                  "pm.test(\"Explains the ownership rule\", function () {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"You can only change or delete your own tasks\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Second User Cannot Delete Task Returns 403",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}",
+            "description": "Expected HTTP 403.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{otherToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Consistent error response\", function () {",
+                  "  const error = pm.response.json();",
+                  "  [\"timestamp\", \"status\", \"error\", \"message\", \"path\"].forEach(key => pm.expect(error).to.have.property(key));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete Second User",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/users/{{otherUserId}}",
+            "description": "Clean up the second user."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Delete and Verify (run last)",
       "description": "Delete or reassign tasks before deleting their user. These requests change saved data.",
       "item": [
@@ -3073,10 +3450,12 @@
                   "  const deleted = pm.response.json();",
                   "  pm.test(\"Deletion confirmation\", function () { pm.expect(deleted.message).to.eql(\"Task deleted successfully\"); });",
                   "  const base = pm.variables.replaceIn(pm.request.url.toString()).split(\"/api/\")[0];",
-                  "  pm.sendRequest(base + \"/api/tasks/\" + deleted.id, function (err, response) {",
+                  "  // Extra checks send the saved token too, like every other request.",
+                  "  const withToken = url => ({ url, header: { Authorization: \"Bearer \" + pm.collectionVariables.get(\"accessToken\") } });",
+                  "  pm.sendRequest(withToken(base + \"/api/tasks/\" + deleted.id), function (err, response) {",
                   "    pm.test(\"Deleted ID returns 404\", function () { pm.expect(err).to.eql(null); pm.expect(response.code).to.eql(404); });",
                   "  });",
-                  "  pm.sendRequest(base + \"/api/tasks\", function (err, response) {",
+                  "  pm.sendRequest(withToken(base + \"/api/tasks\"), function (err, response) {",
                   "    pm.test(\"Deleted ID absent from Get All\", function () {",
                   "      pm.expect(err).to.eql(null); pm.expect(response.code).to.eql(200);",
                   "      pm.expect(response.json().map(row => String(row.id))).not.to.include(String(deleted.id));",
@@ -3170,10 +3549,12 @@
                   "  const deleted = pm.response.json();",
                   "  pm.test(\"Deletion confirmation\", function () { pm.expect(deleted.message).to.eql(\"User deleted successfully\"); });",
                   "  const base = pm.variables.replaceIn(pm.request.url.toString()).split(\"/api/\")[0];",
-                  "  pm.sendRequest(base + \"/api/users/\" + deleted.id, function (err, response) {",
+                  "  // Extra checks send the saved token too, like every other request.",
+                  "  const withToken = url => ({ url, header: { Authorization: \"Bearer \" + pm.collectionVariables.get(\"accessToken\") } });",
+                  "  pm.sendRequest(withToken(base + \"/api/users/\" + deleted.id), function (err, response) {",
                   "    pm.test(\"Deleted ID returns 404\", function () { pm.expect(err).to.eql(null); pm.expect(response.code).to.eql(404); });",
                   "  });",
-                  "  pm.sendRequest(base + \"/api/users\", function (err, response) {",
+                  "  pm.sendRequest(withToken(base + \"/api/users\"), function (err, response) {",
                   "    pm.test(\"Deleted ID absent from Get All\", function () {",
                   "      pm.expect(err).to.eql(null); pm.expect(response.code).to.eql(200);",
                   "      pm.expect(response.json().map(row => String(row.id))).not.to.include(String(deleted.id));",
@@ -3228,5 +3609,15 @@
         }
       ]
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  }
 }

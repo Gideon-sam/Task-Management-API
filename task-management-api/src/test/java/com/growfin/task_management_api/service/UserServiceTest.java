@@ -11,8 +11,10 @@ import com.growfin.task_management_api.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +29,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class) // Turns on Mockito, so the @Mock fields below become fakes.
 class UserServiceTest {
+    private static final String PASSWORD = "Secret-password-1";
+
     // A fake user database.
     @Mock
     private UserRepository users;
@@ -35,13 +39,17 @@ class UserServiceTest {
     @Mock
     private TaskRepository tasks;
 
+    // A fake password hasher, so these tests do not depend on how BCrypt works.
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
     // The REAL service being tested.
     private UserService service;
 
-    // Runs before EVERY test: builds a fresh real service and hands it the two fakes.
+    // Runs before EVERY test: builds a fresh real service and hands it the fakes.
     @BeforeEach
     void setUp() {
-        service = new UserService(users, tasks);
+        service = new UserService(users, tasks, passwordEncoder);
     }
 
     // ---------- Creating a user ----------
@@ -49,7 +57,7 @@ class UserServiceTest {
     @Test
     void createTrimsTheNameAndLowercasesTheEmail() {
         // Arrange: the fake repository returns the user it was asked to save.
-        UserRequest request = new UserRequest("  Gideon  ", "  GIDEON@GMAIL.COM  ");
+        UserRequest request = new UserRequest("  Gideon  ", "  GIDEON@GMAIL.COM  ", PASSWORD);
         when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
 
         // Act: run the real service method.
@@ -61,6 +69,22 @@ class UserServiceTest {
         verify(users).existsByEmailIgnoreCase("gideon@gmail.com"); // the duplicate check used the cleaned email
     }
 
+    // The password is stored only as a hash, never as the text the user typed.
+    @Test
+    void createStoresTheHashedPassword() {
+        // Arrange: the fake hasher turns the password into "hashed-password".
+        when(passwordEncoder.encode(PASSWORD)).thenReturn("hashed-password");
+        when(users.save(any(User.class))).thenAnswer(call -> call.getArgument(0));
+
+        // Act
+        service.createUser(new UserRequest("Gideon", "gideon@gmail.com", PASSWORD));
+
+        // Assert: capture the saved user and check its password field holds the hash.
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(users).save(saved.capture());
+        assertEquals("hashed-password", saved.getValue().getPasswordHash());
+    }
+
     // Error path: two users cannot have the same email.
     @Test
     void duplicateEmailStopsCreationBeforeSaving() {
@@ -69,7 +93,7 @@ class UserServiceTest {
 
         // ACT + ASSERT: creating the user must fail. The API turns this error into 409 Conflict.
         assertThrows(ConflictException.class,
-                () -> service.createUser(new UserRequest("Gideon", "GIDEON@gmail.com")));
+                () -> service.createUser(new UserRequest("Gideon", "GIDEON@gmail.com", PASSWORD)));
 
         // ASSERT: nothing was saved.
         verify(users, never()).save(any());
