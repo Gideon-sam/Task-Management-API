@@ -126,6 +126,10 @@ Coverage shows which lines the tests *run*. [PIT](https://pitest.org/) checks wh
 
 It needs no database and takes a few minutes. Open `target\pit-reports\index.html` for the report. The current result for `UserService` and `TaskService` is **42 of 42 mutants killed (100%)**, with 100% line coverage. PIT is not part of `verify`, so it never slows down the normal build or CI.
 
+### Load test
+
+The [JMeter load test](jmeter/README.md) creates and reads tasks with 100 virtual users and reports latency percentiles and throughput. Run it against a local or test database only.
+
 ### Where to start reading the tests
 
 1. `UserServiceTest.createTrimsTheNameAndLowercasesTheEmail` shows a unit test step by step. `@Mock` creates fake repositories, `when(...).thenReturn(...)` sets their answers, and `verify(...)` checks which calls the service made.

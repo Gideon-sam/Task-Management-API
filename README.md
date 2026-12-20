@@ -255,6 +255,7 @@ You can watch each run in the repository's **Actions** tab. Each run also keeps 
 - **Integration tests** send real HTTP requests through Spring to a real database and check what was saved.
 - **JaCoCo** measures coverage. The build fails if a single line or branch is untested.
 - **PIT mutation testing** checks that the tests would actually catch bugs. It makes 42 small changes ("mutants") to the service code, such as deleting a line or flipping a condition, and the unit tests catch **all 42 (100%)**. How to run it: [developer guide](task-management-api/README.md#mutation-testing-with-pit).
+- **JMeter load test** measures speed under load: creating and reading tasks with 100 virtual users. See [jmeter/README.md](task-management-api/jmeter/README.md).
 
 **See the coverage report in your browser:** https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/. It shows every class, with each line coloured green when a test runs it. The pipeline refreshes it on every push to `main`. The unit-test-only report is at [/unit/](https://gideon-sam.github.io/Task-Management-API-Mini-project-2-/unit/).
 
@@ -343,6 +344,7 @@ The [developer guide](task-management-api/README.md) explains how to use Postgre
     ├── database/mysql/          MySQL tables, RDS certificate script, Datadog setup
     ├── deploy/                  Server service file and deploy script
     ├── postman/                 Postman collection
+    ├── jmeter/                  JMeter load test, run script and result dashboards
     ├── reports/                 SonarQube report and screenshot
     └── README.md                Developer guide
 ```
