@@ -66,7 +66,7 @@ class GlobalExceptionHandlerTest {
     void includesAValidationErrorThatAppliesToTheWholeBody() throws NoSuchMethodException {
         var binding = new BeanPropertyBindingResult(new TaskRequest(), "task");
         binding.reject("conflictingFields", "The request fields conflict");
-        var method = TaskController.class.getMethod("createTask", TaskRequest.class);
+        var method = TaskController.class.getMethod("createTask", TaskRequest.class, java.util.UUID.class);
         var error = new MethodArgumentNotValidException(new MethodParameter(method, 0), binding);
 
         var result = handler.handleValidation(error, request);

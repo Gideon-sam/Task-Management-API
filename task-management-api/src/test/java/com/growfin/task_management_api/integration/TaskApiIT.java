@@ -68,8 +68,9 @@ class TaskApiIT extends ApiTestSupport {
 
         mvc.perform(get(TASKS))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(taskId));
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(taskId))
+                .andExpect(jsonPath("$.nextCursor").isEmpty());
     }
 
     // Verify that multiple search filters work together correctly
@@ -86,8 +87,8 @@ class TaskApiIT extends ApiTestSupport {
                         .param("status", "PENDING").param("priority", "HIGH")
                         .param("userId", Long.toString(userId)).param("title", "  GROWFIN 50%  "))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(expected));
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(expected));
     }
 
     @Test

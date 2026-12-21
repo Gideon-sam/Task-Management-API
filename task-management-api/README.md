@@ -41,7 +41,7 @@ Git ignores `keys/` and every `.pem` file. Never commit the private key: anyone 
 
 The `mysql` and `rds` profiles only validate the tables. They never change them, so the schema file is the single source of truth.
 
-A database created before the status index existed needs [add-task-status-index.sql](database/mysql/add-task-status-index.sql) run once, as an account that can change tables. It adds `idx_tasks_status`, which the status endpoints and the `status` filter use.
+A database created before idempotency keys and email jobs existed needs [add-email-jobs-and-idempotency-keys.sql](database/mysql/add-email-jobs-and-idempotency-keys.sql) run once, as an account that can change tables. It adds the `idempotency_keys` and `email_jobs` tables and replaces the index on `status` with one on `(status, id)`, which cursor paging uses.
 
 A database created before login existed needs [add-user-password.sql](database/mysql/add-user-password.sql) run once in the same way. It adds the `password_hash` column. Users created before then have no password and cannot log in until they are created again.
 
@@ -61,7 +61,7 @@ Git ignores every `.env` file except the `*.example` templates. Never commit a r
 
 ## API reference
 
-Send JSON with `Content-Type: application/json` for POST, PUT and PATCH. The [Postman collection](postman/task_management_api.postman_collection.json) has a ready-made request for every row, 38 error cases, and 9 security requests. It logs in for you and sends the token with every later request. Set its `baseUrl` variable to `http://localhost:8081` (the app), `http://localhost:8080` (through nginx), or `http://13.238.83.116:9001` for the live server.
+Send JSON with `Content-Type: application/json` for POST, PUT and PATCH. The [Postman collection](postman/task_management_api.postman_collection.json) has a ready-made request for every row, 38 error cases, 9 security requests, and 12 requests for idempotency, paging and email jobs. It logs in for you and sends the token with every later request. Set its `baseUrl` variable to `http://localhost:8081` (the app), `http://localhost:8080` (through nginx), or `http://13.238.83.116:9001` for the live server.
 
 | Method and path | What it does |
 | --- | --- |
@@ -72,14 +72,51 @@ Send JSON with `Content-Type: application/json` for POST, PUT and PATCH. The [Po
 | GET `/api/users/search?email=gideon.samuel@gmail.com` | Finds a user by email, ignoring upper and lower case. Returns 404 if there is none. |
 | PUT `/api/users/{id}` | Replaces the user's name and email. |
 | DELETE `/api/users/{id}` | Deletes the user. Returns 409 while the user still has tasks. |
-| POST `/api/tasks` | Creates a task from `title`, `dueDate`, `assignedUserId` and `priority`. `description` is optional. `status` defaults to `PENDING`. Returns 201. |
-| GET `/api/tasks` | Returns all tasks. The optional filters `status`, `priority`, `userId` and `title` can be combined. `title` matches part of the title, ignoring case. |
+| POST `/api/tasks` | Creates a task from `title`, `dueDate`, `assignedUserId` and `priority`. `description` is optional. `status` defaults to `PENDING`. Returns 201. Also queues an email to the assignee. The optional `Idempotency-Key` header (a UUID) makes retries safe, see below. |
+| GET `/api/tasks` | Returns one page: `{"items": [...], "nextCursor": "..."}`, newest first. `limit` sets the page size (default 20, at most 100). To get the next page, send `after=<nextCursor>`; `nextCursor` is `null` on the last page. The optional filters `status`, `priority`, `userId` and `title` can be combined. `title` matches part of the title, ignoring case. |
 | GET `/api/tasks/{id}` | Returns one task, or 404. |
 | GET `/api/tasks/status/{status}` | Returns the tasks with that status. |
 | GET `/api/tasks/user/{userId}` | Returns the user's tasks, or 404 if the user does not exist. |
 | PUT `/api/tasks/{id}` | Replaces every editable field, including `status`. Leaving out `description` clears it. |
 | PATCH `/api/tasks/{id}/status` | Changes only the status, for example `{"status":"COMPLETED"}`. |
 | DELETE `/api/tasks/{id}` | Deletes the task. |
+| GET `/api/admin/jobs?status=DEAD` | Lists email jobs, oldest first. `status` is `PENDING`, `DONE` or `DEAD`; leave it out to list every job. |
+| POST `/api/admin/jobs/{id}/retry` | Puts a `DEAD` job back to `PENDING` with 5 new attempts. Any other job returns 409. |
+| POST `/mock/email` | The fake email provider (see below). Open without a token, but nginx does not forward `/mock`, so only the server itself can call it. |
+
+### Idempotency, paging and email jobs
+
+**Idempotency-Key.** A client that is not sure its `POST /api/tasks` arrived can send it again. With an `Idempotency-Key` header, the retry does not create a second task:
+
+- The first request with a key creates the task and saves the key, a fingerprint of the body, and the task ID in `idempotency_keys`.
+- The same key with the same body returns 201 with the same task. The same key with a different body returns **422**. A key that is not a UUID returns 400.
+- The key is the table's primary key, so the database refuses a second row. If two requests with the same key arrive at the same moment, the second one gets a `DataIntegrityViolationException`. Its transaction is rolled back, task included, and it answers with the first request's task.
+- Keys expire after 24 hours. An expired key counts as new, and a scheduled job deletes old keys once an hour.
+
+**Cursor paging.** `GET /api/tasks` reads `WHERE id < :after ORDER BY id DESC` and asks for one row more than `limit`, to know whether another page exists. New tasks get bigger IDs, so creating tasks while someone pages never makes a task repeat or disappear. The `(status, id)` index serves the `status` filter in the same order.
+
+**Email jobs (the outbox pattern).**
+
+```text
+POST /api/tasks ──► one transaction: save the task + save an email job (PENDING) ──► 201 straight away
+EmailWorker, every second ──► up to 10 due PENDING jobs ──► POST /mock/email (Idempotency-Key = job ID)
+    success ──► DONE
+    failure ──► attempts + 1, next try in 2^attempts seconds (2, 4, 8, 16) ──► after 5 failures: DEAD
+```
+
+- The API never calls the provider, so a slow or broken provider never slows it down.
+- Taking at most 10 jobs a run is the backpressure. No database transaction is open while the provider is called.
+- The job ID is sent as the provider's `Idempotency-Key`. If the app stops after sending but before marking the job DONE, the job is sent again with the same key, and the provider ignores it.
+- `DEAD` jobs are the dead letter queue: list them with `GET /api/admin/jobs?status=DEAD` and retry one with `POST /api/admin/jobs/{id}/retry`.
+
+**The fake provider** (`MockEmailController`) logs each email it "sends" with its key, and ignores a key it has already seen. Two settings break it on purpose; set them as environment variables and restart the app:
+
+| Setting | Environment variable | Example |
+| --- | --- | --- |
+| `mock.failure-rate` | `MOCK_FAILURE_RATE` | `0.3` fails 30% of calls with 500, `1` fails all of them |
+| `mock.delay-ms` | `MOCK_DELAY_MS` | `3000` waits 3 seconds before answering |
+
+To watch a job die and come back: start the app with `MOCK_FAILURE_RATE=1`, create a task, and watch the log show attempts 1 to 4 and then `DEAD` (about 30 seconds). Restart with `MOCK_FAILURE_RATE=0`, call `POST /api/admin/jobs/{id}/retry`, and the log shows one `MOCK EMAIL sent` line. To use a real provider instead, set `EMAIL_PROVIDER_URL`.
 
 ### Log in and use the token
 
@@ -158,7 +195,7 @@ $env:TEST_DB_PASSWORD = "choose_a_test_password"
 | Test type | What it checks |
 | --- | --- |
 | **Unit tests** (`*Test`, run by Surefire) | [Service tests](src/test/java/com/growfin/task_management_api/service) check the business rules with mock repositories. The [controller test](src/test/java/com/growfin/task_management_api/controller/ApiControllerTest.java) checks HTTP behaviour with a mock service. Login and the "own tasks only" rule are tested here too. Exception-handler tests cover server errors that a real database rarely produces. |
-| **Integration tests** (`*IT`, run by Failsafe) | [User, task, validation and security tests](src/test/java/com/growfin/task_management_api/integration) send real HTTP requests through Spring and check both the response and what was saved, in a real MySQL or PostgreSQL database. Each request carries a token for the first user the test creates. [SecurityIT](src/test/java/com/growfin/task_management_api/integration/SecurityIT.java) checks login, each kind of bad token (missing, malformed, wrong key, expired, wrong issuer) and the 403 rule. The tests make their own throwaway keys, so `keys/` is not needed. |
+| **Integration tests** (`*IT`, run by Failsafe) | [User, task, validation and security tests](src/test/java/com/growfin/task_management_api/integration) send real HTTP requests through Spring and check both the response and what was saved, in a real MySQL or PostgreSQL database. Each request carries a token for the first user the test creates. [SecurityIT](src/test/java/com/growfin/task_management_api/integration/SecurityIT.java) checks login, each kind of bad token (missing, malformed, wrong key, expired, wrong issuer) and the 403 rule. [IdempotencyIT](src/test/java/com/growfin/task_management_api/integration/IdempotencyIT.java) sends the same POST three times and twice at the same moment, and checks that one task is saved. [TaskPagingIT](src/test/java/com/growfin/task_management_api/integration/TaskPagingIT.java) pages through tasks while new ones are created. [EmailJobIT](src/test/java/com/growfin/task_management_api/integration/EmailJobIT.java) drives a job through 5 failures to `DEAD`, retries it, and checks it is sent once. The tests make their own throwaway keys, so `keys/` is not needed. |
 | **Coverage** | JaCoCo merges unit and integration results. The build fails if any line or branch of production code is not tested. Nothing is excluded. |
 
 The latest coverage report from the pipeline is online at **https://gideon-sam.github.io/Task-Management-API/** (unit tests only: [/unit/](https://gideon-sam.github.io/Task-Management-API/unit/)). After `clean verify` on your computer, open these files in your browser:
@@ -183,7 +220,7 @@ Coverage shows which lines the tests *run*. [PIT](https://pitest.org/) checks wh
 .\mvnw.cmd test-compile org.pitest:pitest-maven:mutationCoverage "-Djacoco.skip=true"
 ```
 
-It needs no database and takes a few minutes. Open `target\pit-reports\index.html` for the report. The current result for `UserService`, `TaskService` and `AuthService` is **54 of 54 mutants killed (100%)**, with 100% line coverage. PIT is not part of `verify`, so it never slows down the normal build or CI.
+It needs no database and takes a few minutes. Open `target\pit-reports\index.html` for the report. The current result for `UserService`, `TaskService` and `AuthService` is **72 of 72 mutants killed (100%)**, with 100% line coverage. PIT is not part of `verify`, so it never slows down the normal build or CI.
 
 ### Load test
 

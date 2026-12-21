@@ -21,8 +21,8 @@ class TaskSearchIT extends ApiTestSupport {
 
         mvc.perform(get(TASKS).param(filter, value))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(matchingTask));
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(matchingTask));
     }
 
     @Test
@@ -33,17 +33,18 @@ class TaskSearchIT extends ApiTestSupport {
 
         mvc.perform(get(TASKS).param("title", "   "))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2));
+                .andExpect(jsonPath("$.items.length()").value(2));
     }
 
     @ParameterizedTest(name = "{0} = {1} matches nothing")
     @CsvSource({"status, COMPLETED", "priority, LOW", "title, unrelated"})
-    void returnsAnEmptyArrayWhenNothingMatches(String filter, String value) throws Exception {
+    void returnsAnEmptyPageWhenNothingMatches(String filter, String value) throws Exception {
         createTask(createUser(TEST_EMAIL), "Prepare review");
 
         mvc.perform(get(TASKS).param(filter, value))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isEmpty());
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.nextCursor").isEmpty());
     }
 
     @ParameterizedTest(name = "Reject {0} = {1}")
@@ -57,15 +58,15 @@ class TaskSearchIT extends ApiTestSupport {
     }
 
     @Test
-    void sortsResultsByTaskId() throws Exception {
+    void listsTheNewestTaskFirst() throws Exception {
         long userId = createUser(TEST_EMAIL);
         long first = createTask(userId, "Zebra");
         long second = createTask(userId, "Alpha");
 
         mvc.perform(get(TASKS))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(first))
-                .andExpect(jsonPath("$[1].id").value(second));
+                .andExpect(jsonPath("$.items[0].id").value(second))
+                .andExpect(jsonPath("$.items[1].id").value(first));
     }
 
     @Test
