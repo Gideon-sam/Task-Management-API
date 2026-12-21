@@ -7,7 +7,7 @@
 ![AWS](https://img.shields.io/badge/AWS-EC2%20%2B%20RDS-FF9900)
 ![Coverage 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)
 
-A REST API for managing **users** and the **tasks** assigned to them, by **Gideon Samuel**. Mini Project 2 built the API. Mini Project 3 added **login with JSON Web Tokens** and an **nginx** server in front that limits how fast each client can send requests.
+A REST API for managing **users** and the **tasks** assigned to them, by **Gideon Samuel**. Mini Project 2 built the API. Mini Project 3 added **login with JSON Web Tokens**, an **nginx** server in front that limits how fast each client can send requests, **safe retries** with an Idempotency-Key, **cursor paging**, and **emails sent in the background** through a job queue in the database.
 
 The API is not just a local project. It is **live on AWS**, keeps its data in **MySQL on Amazon RDS**, is watched by **Datadog**, and is **deployed automatically** every time new code passes all its tests.
 
@@ -19,7 +19,8 @@ The API is not just a local project. It is **live on AWS**, keeps its data in **
 | **Security** | Login returns a JWT signed with RS256. Users can change only their own tasks. nginx allows 5 requests a second per client. |
 | **Database** | MySQL 8.4 on Amazon RDS. Tests also run on real MySQL and PostgreSQL databases. |
 | **Hosting** | AWS EC2 server in Sydney (`ap-southeast-2`) |
-| **Tests** | 180 tests, 100% line and branch coverage |
+| **Reliability** | Retried requests never create a second task. Emails go through a job queue with retries and a dead letter queue, so a broken email provider never slows the API. |
+| **Tests** | 230 tests, 100% line and branch coverage |
 | **CI/CD** | GitHub Actions runs 5 checks, deploys to AWS, then tests the live API |
 | **Monitoring** | Datadog Database Monitoring shows every SQL query |
 
@@ -87,10 +88,12 @@ Base address: **`http://13.238.83.116:9001`**. Every endpoint except sign-up and
 | `GET /api/users`, `GET /api/users/{id}` | All users, or one user |
 | `GET /api/users/search?email=...` | A user found by email |
 | `PUT /api/users/{id}`, `DELETE /api/users/{id}` | Change or delete a user. Delete returns **409** if the user still has tasks. |
-| `POST /api/tasks` | Create a task |
-| `GET /api/tasks`, `GET /api/tasks/{id}` | All tasks, or one task. Filters: `?status=`, `?priority=`, `?userId=`, `?title=` |
+| `POST /api/tasks` | Create a task and queue an email to the assignee. Send an `Idempotency-Key` header (a UUID) to make retries safe. |
+| `GET /api/tasks` | One page of tasks, newest first: `{"items": [...], "nextCursor": "..."}`. `?limit=` (default 20, at most 100), `?after=<nextCursor>` for the next page. Filters: `?status=`, `?priority=`, `?userId=`, `?title=` |
+| `GET /api/tasks/{id}` | One task |
 | `GET /api/tasks/status/{status}`, `GET /api/tasks/user/{userId}` | Tasks with a status, or tasks of one user |
 | `PUT /api/tasks/{id}`, `PATCH /api/tasks/{id}/status`, `DELETE /api/tasks/{id}` | Change or delete a task. Only the assigned user may do this, otherwise **403**. |
+| `GET /api/admin/jobs?status=DEAD`, `POST /api/admin/jobs/{id}/retry` | List email jobs (the dead letter queue), and put a dead one back in the queue |
 
 The [developer guide](task-management-api/README.md#api-reference) lists every endpoint and every input rule.
 
@@ -165,12 +168,17 @@ sequenceDiagram
     API->>API: Check the JSON (required fields, valid values)
     API->>DB: Find the assigned user by id
     DB-->>API: User found
-    API->>DB: INSERT INTO tasks ...
+    API->>DB: One transaction: INSERT the task and its email job (PENDING)
     DB-->>API: New task id
     API-->>You: 201 Created with the task as JSON
+    Note over API: About a second later, in the background
+    API->>DB: EmailWorker takes up to 10 due email jobs
+    API->>API: Send each one to the email provider, then mark it DONE
     DD-->>DB: Every few seconds, read query statistics
-    Note over DD: The INSERT appears in Datadog<br/>with its count and duration
+    Note over DD: The INSERTs appear in Datadog<br/>with their count and duration
 ```
+
+The email is never sent during the request, so a slow or broken email provider cannot slow down the API. A failed email is tried again after 2, 4, 8 and 16 seconds. After 5 failures the job is `DEAD`, and an admin can retry it. With an `Idempotency-Key` header, sending the same POST again returns the same task instead of creating a second one.
 
 If something is wrong, the API answers straight away with an error and saves nothing:
 
@@ -181,6 +189,7 @@ If something is wrong, the API answers straight away with an error and saves not
 | Changing or deleting someone else's task | **403 Forbidden** |
 | The assigned user or the task does not exist | **404 Not Found** |
 | The email is already used, or the user still has tasks | **409 Conflict** |
+| The same `Idempotency-Key` sent with a different body | **422 Unprocessable Entity** |
 | More than 5 requests a second from one IP (sent by nginx) | **429 Too Many Requests** |
 
 ## Database tables
@@ -205,9 +214,26 @@ erDiagram
         datetime created_at
         datetime updated_at
     }
+    TASKS ||--o| EMAIL_JOBS : "queues"
+    EMAIL_JOBS {
+        bigint id PK "also the provider's Idempotency-Key"
+        bigint task_id
+        varchar recipient_email
+        enum status "PENDING, DONE, DEAD"
+        int attempts "up to 5"
+        datetime next_attempt_at
+        varchar last_error
+    }
+    TASKS ||--o| IDEMPOTENCY_KEYS : "created by"
+    IDEMPOTENCY_KEYS {
+        varchar idempotency_key PK "UUID from the client"
+        varchar request_hash "fingerprint of the body"
+        bigint task_id
+        datetime created_at "expires after 24 hours"
+    }
 ```
 
-The MySQL tables are created by [schema.sql](task-management-api/database/mysql/schema.sql). When the API starts, Hibernate checks that these tables match the Java code, and the API refuses to start if they do not. A database made before login existed needs [add-user-password.sql](task-management-api/database/mysql/add-user-password.sql) run once.
+The MySQL tables are created by [schema.sql](task-management-api/database/mysql/schema.sql). When the API starts, Hibernate checks that these tables match the Java code, and the API refuses to start if they do not. An older database needs the upgrade scripts run once: [add-user-password.sql](task-management-api/database/mysql/add-user-password.sql) (login) and [add-email-jobs-and-idempotency-keys.sql](task-management-api/database/mysql/add-email-jobs-and-idempotency-keys.sql) (email jobs, idempotency keys and the paging index).
 
 ## CI/CD pipeline
 
@@ -233,10 +259,10 @@ flowchart TD
 
 | Stage | What it does |
 | --- | --- |
-| **1. Test on MySQL 8.4** | Builds the app and runs all 180 unit and integration tests on a temporary MySQL database. Saves the runnable JAR. |
+| **1. Test on MySQL 8.4** | Builds the app and runs all 230 unit and integration tests on a temporary MySQL database. Saves the runnable JAR. |
 | **2. Test on PostgreSQL 17** | Runs the same tests on a temporary PostgreSQL database, to prove the code is not tied to one database. |
 | **3. CodeQL security scan** | GitHub's CodeQL reads the Java code and looks for security problems such as SQL injection. Findings appear in the repository's **Security** tab. |
-| **4. Postman API test** | Starts the packaged JAR the same way the server does, on a fresh MySQL database built from [schema.sql](task-management-api/database/mysql/schema.sql), and runs all 74 requests of the [Postman collection](task-management-api/postman/task_management_api.postman_collection.json) with Newman, including the login and security checks. Every response is checked. |
+| **4. Postman API test** | Starts the packaged JAR the same way the server does, on a fresh MySQL database built from [schema.sql](task-management-api/database/mysql/schema.sql), and runs all 86 requests of the [Postman collection](task-management-api/postman/task_management_api.postman_collection.json) with Newman, including the login, security, idempotency, paging and email job checks. Every response is checked. |
 | **Deploy to AWS EC2** | Only on `main`, and only if all four checks pass. Sends the JAR to the server. |
 | **Publish coverage report** | Only on `main`. Publishes the JaCoCo coverage report as a website: **[open the coverage report](https://gideon-sam.github.io/Task-Management-API/)**. |
 | **5. Smoke test the live API** | Checks that a request without a token gets 401, then signs up, logs in, creates a task, changes it, deletes the task and the user, and checks they are gone. The live data ends as it started. |
@@ -261,12 +287,12 @@ You can watch each run in the repository's **Actions** tab. Each run also keeps 
 | Issues (bugs, vulnerabilities, code smells) | 0 (last scan) |
 | Test coverage | 100% of lines and branches |
 | Duplicated code | 1.8% (last scan) |
-| Tests | 180 passed: 48 unit tests and 132 integration tests |
+| Tests | 230 passed: 72 unit tests and 158 integration tests |
 
 - **Unit tests** use JUnit 5 and Mockito to test the business rules with fake repositories.
 - **Integration tests** send real HTTP requests through Spring to a real database and check what was saved. The security tests try every kind of bad token and check the 401 and 403 rules.
 - **JaCoCo** measures coverage. The build fails if a single line or branch is untested.
-- **PIT mutation testing** checks that the tests would actually catch bugs. It makes 54 small changes ("mutants") to the service code, such as deleting a line or flipping a condition, and the unit tests catch **all 54 (100%)**. How to run it: [developer guide](task-management-api/README.md#mutation-testing-with-pit).
+- **PIT mutation testing** checks that the tests would actually catch bugs. It makes 72 small changes ("mutants") to the service code, such as deleting a line or flipping a condition, and the unit tests catch **all 72 (100%)**. How to run it: [developer guide](task-management-api/README.md#mutation-testing-with-pit).
 - **JMeter load test** measures speed under load: logging in, then creating and reading tasks with 100 virtual users. See [jmeter/README.md](task-management-api/jmeter/README.md).
 
 **See the coverage report in your browser:** https://gideon-sam.github.io/Task-Management-API/. It shows every class, with each line coloured green when a test runs it. The pipeline refreshes it on every push to `main`. The unit-test-only report is at [/unit/](https://gideon-sam.github.io/Task-Management-API/unit/).
@@ -400,6 +426,11 @@ Inside `src/main/java/com/growfin/task_management_api`:
 | **BCrypt** | A slow, one-way way of scrambling passwords, so the real password is never stored. |
 | **nginx** | A fast web server. Here it sits in front of the API and limits how many requests each client can send. |
 | **Rate limit** | A cap on requests per second from one client, so nobody can flood the API. |
+| **Idempotency-Key** | A unique ID the client sends with a request. Sending the same request again with the same key has no extra effect. |
+| **Cursor paging** | Getting a long list one page at a time, where each page says where the next one starts. |
+| **Outbox pattern** | Saving the data and "a message still to send" in the same transaction, then sending the message later. |
+| **Exponential backoff** | Waiting longer after each failure (2, 4, 8, 16 seconds), so a struggling service gets time to recover. |
+| **Dead letter queue** | The jobs that failed too many times. They wait there for a person to look at them. |
 | **Spring Boot** | A Java framework that makes it quick to build web APIs. |
 | **JPA / Hibernate** | Libraries that turn Java objects into database rows and back. |
 | **EC2** | A virtual server rented from AWS. |
