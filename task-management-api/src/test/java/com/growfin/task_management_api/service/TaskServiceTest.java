@@ -3,27 +3,39 @@ package com.growfin.task_management_api.service;
 import com.growfin.task_management_api.dto.request.TaskRequest;
 import com.growfin.task_management_api.dto.request.UpdateTaskRequest;
 import com.growfin.task_management_api.dto.request.UpdateTaskStatusRequest;
+import com.growfin.task_management_api.dto.response.TaskPageResponse;
 import com.growfin.task_management_api.dto.response.TaskResponse;
+import com.growfin.task_management_api.entity.EmailJob;
+import com.growfin.task_management_api.entity.IdempotencyKey;
 import com.growfin.task_management_api.entity.Task;
 import com.growfin.task_management_api.entity.User;
+import com.growfin.task_management_api.enums.EmailJobStatus;
 import com.growfin.task_management_api.enums.TaskPriority;
 import com.growfin.task_management_api.enums.TaskStatus;
 import com.growfin.task_management_api.exception.ForbiddenException;
+import com.growfin.task_management_api.exception.IdempotencyKeyReusedException;
 import com.growfin.task_management_api.exception.ResourceNotFoundException;
+import com.growfin.task_management_api.repository.EmailJobRepository;
+import com.growfin.task_management_api.repository.IdempotencyKeyRepository;
 import com.growfin.task_management_api.repository.TaskRepository;
 import com.growfin.task_management_api.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Limit;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,12 +57,16 @@ class TaskServiceTest {
     private TaskRepository tasks;
     @Mock
     private UserRepository users;
+    @Mock
+    private IdempotencyKeyRepository keys;
+    @Mock
+    private EmailJobRepository jobs;
     private TaskService service;
 
-    // Runs before EVERY test: builds a fresh real service and hands it the two fakes.
+    // Runs before EVERY test: builds a fresh real service and hands it the fakes.
     @BeforeEach
     void setUp() {
-        service = new TaskService(tasks, users);
+        service = new TaskService(tasks, users, keys, jobs);
     }
 
     // ---------- Creating a task ----------
@@ -72,6 +88,17 @@ class TaskServiceTest {
         assertEquals(TaskPriority.HIGH, result.priority());      // priority kept
         assertEquals(TaskStatus.PENDING, result.status());       // no status was sent, so it starts as PENDING
         assertEquals(result.createdAt(), result.updatedAt());    // a brand-new task: both times are the same
+
+        // ASSERT: an email job for the assignee was saved too (the outbox), ready to send straight away.
+        ArgumentCaptor<EmailJob> job = ArgumentCaptor.forClass(EmailJob.class);
+        verify(jobs).save(job.capture());
+        assertEquals(EmailJobStatus.PENDING, job.getValue().getStatus());
+        assertEquals("gideon.samuel@gmail.com", job.getValue().getRecipientEmail());
+        assertEquals("New task: Practice tests", job.getValue().getSubject());
+        assertEquals("Hi Gideon Samuel, you have a new task \"Practice tests\" due on 2026-12-18.",
+                job.getValue().getMessage());
+        assertEquals(0, job.getValue().getAttempts());
+        assertEquals(result.createdAt(), job.getValue().getNextAttemptAt());
     }
 
     // Error path: you cannot create a task for a user who does not exist.
@@ -83,8 +110,144 @@ class TaskServiceTest {
         // ACT + ASSERT: creating the task must fail. The API turns this error into 404 Not Found.
         assertThrows(ResourceNotFoundException.class, () -> service.createTask(newTaskRequest()));
 
-        // ASSERT: nothing was saved to the database.
+        // ASSERT: nothing was saved to the database, not even an email job.
         verify(tasks, never()).save(any());
+        verifyNoInteractions(jobs);
+    }
+
+    // ---------- Creating a task with an Idempotency-Key ----------
+
+    // The first request with a key creates the task and remembers the key with the new task's ID.
+    @Test
+    void firstUseOfAKeyCreatesTheTaskAndSavesTheKey() {
+        when(keys.findById("key-1")).thenReturn(Optional.empty());
+        when(users.findById(1L)).thenReturn(Optional.of(user(1L, "Gideon")));
+        when(tasks.save(any(Task.class))).thenAnswer(call -> {
+            Task task = call.getArgument(0);
+            task.setId(7L);   // the ID a database would give it
+            return task;
+        });
+
+        TaskResponse result = service.createTaskOnce(newTaskRequest(), "key-1", "hash-1");
+
+        assertEquals(7L, result.id());
+        ArgumentCaptor<IdempotencyKey> saved = ArgumentCaptor.forClass(IdempotencyKey.class);
+        verify(keys).saveAndFlush(saved.capture());
+        assertEquals("key-1", saved.getValue().getKey());
+        assertEquals("hash-1", saved.getValue().getRequestHash());
+        assertEquals(7L, saved.getValue().getTaskId());
+        assertTrue(saved.getValue().getCreatedAt().isAfter(now().minusMinutes(1)));   // saved just now
+    }
+
+    // A retry (same key, same body) gets the first task back. Nothing new is saved.
+    @Test
+    void sameKeyAndSameBodyReturnsTheFirstTask() {
+        when(keys.findById("key-1")).thenReturn(Optional.of(new IdempotencyKey("key-1", "hash-1", 7L, now())));
+        when(tasks.findById(7L)).thenReturn(Optional.of(savedTask()));
+
+        TaskResponse result = service.createTaskOnce(newTaskRequest(), "key-1", "hash-1");
+
+        assertEquals(7L, result.id());
+        verify(tasks, never()).save(any());
+        verify(keys, never()).saveAndFlush(any());
+        verifyNoInteractions(jobs);
+    }
+
+    // The same key with a different body is a client mistake: 422 in the API, and nothing is saved.
+    @Test
+    void sameKeyWithADifferentBodyIsRefused() {
+        when(keys.findById("key-1")).thenReturn(Optional.of(new IdempotencyKey("key-1", "hash-1", 7L, now())));
+
+        assertThrows(IdempotencyKeyReusedException.class,
+                () -> service.createTaskOnce(newTaskRequest(), "key-1", "another-hash"));
+        verify(tasks, never()).save(any());
+    }
+
+    // A key older than 24 hours counts as new: a new task is created and the old key row is reused for it.
+    @Test
+    void aKeyOlderThan24HoursCountsAsNew() {
+        IdempotencyKey oldKey = new IdempotencyKey("key-1", "hash-1", 7L, now().minusHours(25));
+        when(keys.findById("key-1")).thenReturn(Optional.of(oldKey));
+        when(users.findById(1L)).thenReturn(Optional.of(user(1L, "Gideon")));
+        when(tasks.save(any(Task.class))).thenAnswer(call -> {
+            Task task = call.getArgument(0);
+            task.setId(8L);
+            return task;
+        });
+
+        TaskResponse result = service.createTaskOnce(newTaskRequest(), "key-1", "another-hash");
+
+        assertEquals(8L, result.id());
+        assertEquals(8L, oldKey.getTaskId());
+        assertEquals("another-hash", oldKey.getRequestHash());
+        assertTrue(oldKey.getCreatedAt().isAfter(now().minusMinutes(1)));   // the 24 hours start again now
+        verify(keys, never()).saveAndFlush(any());
+    }
+
+    // A key exactly 24 hours old still counts (it expires only after 24 hours).
+    @Test
+    void aKeyStillWorksUntil24HoursHavePassed() {
+        IdempotencyKey key = new IdempotencyKey("k", "h", 1L, CREATED_AT);
+        assertFalse(key.isExpired(CREATED_AT.plusHours(24)));
+        assertTrue(key.isExpired(CREATED_AT.plusHours(24).plusSeconds(1)));
+    }
+
+    // ---------- One page of tasks (GET /api/tasks) ----------
+
+    // The service asks for one task more than the page size. Getting it back means there is a next page,
+    // and the cursor is the ID of the last task on this page.
+    @Test
+    void aFullPageReturnsTheCursorForTheNextPage() {
+        when(tasks.searchPage(null, null, null, null, null, Limit.of(3)))
+                .thenReturn(List.of(taskWithId(9L), taskWithId(8L), taskWithId(7L)));
+
+        TaskPageResponse page = service.getTaskPage(null, null, null, null, null, 2);
+
+        assertEquals(2, page.items().size());
+        assertEquals(9L, page.items().get(0).id());
+        assertEquals(8L, page.items().get(1).id());
+        assertEquals("8", page.nextCursor());
+    }
+
+    @Test
+    void theLastPageHasNoCursor() {
+        when(tasks.searchPage(null, null, null, null, 8L, Limit.of(3))).thenReturn(List.of(taskWithId(7L)));
+
+        TaskPageResponse page = service.getTaskPage(null, null, null, null, 8L, 2);
+
+        assertEquals(1, page.items().size());
+        assertNull(page.nextCursor());
+    }
+
+    // A page exactly as big as the limit, with nothing after it, is also the last page.
+    @Test
+    void aPageThatIsExactlyFullWithNothingAfterItHasNoCursor() {
+        when(tasks.searchPage(null, null, null, null, null, Limit.of(3)))
+                .thenReturn(List.of(taskWithId(9L), taskWithId(8L)));
+
+        assertNull(service.getTaskPage(null, null, null, null, null, 2).nextCursor());
+    }
+
+    // A limit above 100 is capped at 100, and the filters reach the query cleaned up.
+    @Test
+    void limitIsCappedAt100AndFiltersArePassedOn() {
+        when(users.existsById(1L)).thenReturn(true);
+        when(tasks.searchPage(TaskStatus.PENDING, TaskPriority.HIGH, 1L, "practice", 50L, Limit.of(101)))
+                .thenReturn(List.of());
+
+        TaskPageResponse page = service.getTaskPage(TaskStatus.PENDING, TaskPriority.HIGH, 1L, "  PRACTICE ", 50L, 500);
+
+        assertTrue(page.items().isEmpty());
+        assertNull(page.nextCursor());
+    }
+
+    @Test
+    void pageRejectsAnUnknownUser() {
+        when(users.existsById(9L)).thenReturn(false);
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.getTaskPage(null, null, 9L, null, null, 20));
+        verifyNoInteractions(tasks);
     }
 
     // ---------- Reading tasks ----------
@@ -349,11 +512,23 @@ class TaskServiceTest {
         return task;
     }
 
+    // The sample task with a different id.
+    private Task taskWithId(long id) {
+        Task task = savedTask();
+        task.setId(id);
+        return task;
+    }
+
+    private static LocalDateTime now() {
+        return LocalDateTime.now(ZoneOffset.UTC);
+    }
+
     // A user with the given id and name.
     private User user(long id, String name) {
         User user = new User();
         user.setId(id);
         user.setName(name);
+        user.setEmail("gideon.samuel@gmail.com");
         return user;
     }
 }

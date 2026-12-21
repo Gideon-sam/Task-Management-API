@@ -22,11 +22,12 @@ import java.time.LocalDateTime;
 // The indexes match database/mysql/schema.sql. Hibernate creates them when it builds the
 // tables itself (the test and postgres profiles); the mysql and rds profiles use schema.sql.
 //   idx_tasks_assigned_to: finds a user's tasks quickly (GET /api/tasks/user/{id}, userId filter).
-//   idx_tasks_status:      finds tasks by status quickly (GET /api/tasks/status/{status}, status filter).
+//   idx_tasks_status_id:   finds tasks by status, already sorted by ID, so a page of
+//                          "status = X AND id < cursor ORDER BY id DESC" is read straight from the index.
 @Entity
 @Table(name = "tasks", indexes = {
         @Index(name = "idx_tasks_assigned_to", columnList = "assigned_to_id"),
-        @Index(name = "idx_tasks_status", columnList = "status")
+        @Index(name = "idx_tasks_status_id", columnList = "status, id")
 })
 public class Task {
     @Id
@@ -50,7 +51,8 @@ public class Task {
     @Column(nullable = false)
     private TaskPriority priority;
 
-    // Many tasks can belong to the same user. Store that user's ID as a foreign key.
+    // Many tasks can belong to the same user. Store that user's ID as a foreign
+    // key.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "assigned_to_id", nullable = false)
     private User assignedTo;
@@ -66,7 +68,7 @@ public class Task {
     }
 
     public void updateDetails(String title, String description, LocalDate dueDate,
-                              TaskStatus status, TaskPriority priority, User assignedTo) {
+            TaskStatus status, TaskPriority priority, User assignedTo) {
         this.title = title.strip();
         this.description = description;
         this.dueDate = dueDate;
@@ -127,4 +129,3 @@ public class Task {
         this.updatedAt = updatedAt;
     }
 }
-

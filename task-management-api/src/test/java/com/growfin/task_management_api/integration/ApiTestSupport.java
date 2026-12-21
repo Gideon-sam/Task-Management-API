@@ -2,6 +2,8 @@ package com.growfin.task_management_api.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.growfin.task_management_api.repository.EmailJobRepository;
+import com.growfin.task_management_api.repository.IdempotencyKeyRepository;
 import com.growfin.task_management_api.repository.TaskRepository;
 import com.growfin.task_management_api.repository.UserRepository;
 import com.growfin.task_management_api.security.TokenService;
@@ -42,6 +44,12 @@ abstract class ApiTestSupport {
     TaskRepository tasks;
 
     @Autowired
+    EmailJobRepository emailJobs;
+
+    @Autowired
+    IdempotencyKeyRepository idempotencyKeys;
+
+    @Autowired
     ObjectMapper json;
 
     @Autowired
@@ -60,6 +68,8 @@ abstract class ApiTestSupport {
     @BeforeEach
     void emptyDatabase() {
         // Tasks refer to users, so clear tasks first.
+        emailJobs.deleteAllInBatch();
+        idempotencyKeys.deleteAllInBatch();
         tasks.deleteAllInBatch();
         users.deleteAllInBatch();
         signedIn.userId = null;

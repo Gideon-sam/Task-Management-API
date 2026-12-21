@@ -9,6 +9,7 @@ import com.growfin.task_management_api.enums.TaskPriority;
 import com.growfin.task_management_api.enums.TaskStatus;
 import com.growfin.task_management_api.security.JsonAuthenticationEntryPoint;
 import com.growfin.task_management_api.security.SecurityConfig;
+import com.growfin.task_management_api.service.IdempotencyService;
 import com.growfin.task_management_api.service.TaskService;
 import com.growfin.task_management_api.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,9 @@ class ApiControllerTest {
 
     @MockitoBean
     private TaskService taskService;
+
+    @MockitoBean
+    private IdempotencyService idempotencyService;
 
     // Required by the security rules. The tests below never call it: jwt() supplies a checked token directly.
     @MockitoBean
