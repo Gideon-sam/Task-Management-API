@@ -33,6 +33,22 @@
     {
       "key": "otherUserId",
       "value": ""
+    },
+    {
+      "key": "idempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "idempotentTaskId",
+      "value": ""
+    },
+    {
+      "key": "nextCursor",
+      "value": ""
+    },
+    {
+      "key": "firstPageTaskId",
+      "value": ""
     }
   ],
   "item": [
@@ -293,7 +309,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Returns one page: items and nextCursor\", function () {",
+                  "  const page = pm.response.json();",
+                  "  pm.expect(page.items).to.be.an(\"array\");",
+                  "  pm.expect(page).to.have.property(\"nextCursor\");",
+                  "});",
+                  "pm.test(\"Newest task first\", function () {",
+                  "  const ids = pm.response.json().items.map(row => row.id);",
+                  "  pm.expect(ids).to.eql([...ids].sort((a, b) => b - a));",
+                  "});"
                 ]
               }
             }
@@ -3428,6 +3453,372 @@
       ]
     },
     {
+      "name": "Day 2: Idempotency, Paging and Email Jobs (12 requests)",
+      "description": "Idempotency-Key on POST /api/tasks, cursor pages on GET /api/tasks, and the admin endpoints of the email job queue.",
+      "item": [
+        {
+          "name": "Create Task With Idempotency-Key",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A new key for this run. A real client makes it once and sends it again on every retry.",
+                  "pm.collectionVariables.set(\"idempotencyKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"idempotentTaskId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Idempotent demo\",\n  \"dueDate\": \"2027-01-15\",\n  \"assignedUserId\": {{userId}},\n  \"priority\": \"LOW\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Same Key Again Returns The Same Task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Same task ID, no second task\", function () {",
+                  "  pm.expect(String(pm.response.json().id)).to.eql(String(pm.collectionVariables.get(\"idempotentTaskId\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Idempotent demo\",\n  \"dueDate\": \"2027-01-15\",\n  \"assignedUserId\": {{userId}},\n  \"priority\": \"LOW\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Same Key With Another Body Returns 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Consistent error response\", function () {",
+                  "  const error = pm.response.json();",
+                  "  [\"timestamp\", \"status\", \"error\", \"message\", \"path\"].forEach(key => pm.expect(error).to.have.property(key));",
+                  "  pm.expect(error.status).to.eql(422);",
+                  "});",
+                  "pm.test(\"Explains the problem\", function () {",
+                  "  pm.expect(pm.response.json().message).to.eql(\"This Idempotency-Key was already used with a different request body\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"A different title\",\n  \"dueDate\": \"2027-01-15\",\n  \"assignedUserId\": {{userId}},\n  \"priority\": \"LOW\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Idempotency-Key That Is Not A UUID Returns 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Consistent error response\", function () {",
+                  "  const error = pm.response.json();",
+                  "  [\"timestamp\", \"status\", \"error\", \"message\", \"path\"].forEach(key => pm.expect(error).to.have.property(key));",
+                  "  pm.expect(error.status).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "not-a-uuid"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tasks",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Idempotent demo\",\n  \"dueDate\": \"2027-01-15\",\n  \"assignedUserId\": {{userId}},\n  \"priority\": \"LOW\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "First Page With limit=1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"One task and a cursor for the next page\", function () {",
+                  "  const page = pm.response.json();",
+                  "  pm.expect(page.items.length).to.eql(1);",
+                  "  pm.expect(page.nextCursor).to.be.a(\"string\");",
+                  "  pm.collectionVariables.set(\"nextCursor\", page.nextCursor);",
+                  "  pm.collectionVariables.set(\"firstPageTaskId\", page.items[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/tasks?limit=1"
+          }
+        },
+        {
+          "name": "Next Page Uses The Cursor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"The next, older task\", function () {",
+                  "  const page = pm.response.json();",
+                  "  pm.expect(page.items.length).to.eql(1);",
+                  "  pm.expect(page.items[0].id).to.be.below(Number(pm.collectionVariables.get(\"firstPageTaskId\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/tasks?limit=1&after={{nextCursor}}"
+          }
+        },
+        {
+          "name": "Status Filter With A Cursor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Only PENDING tasks\", function () {",
+                  "  pm.response.json().items.forEach(task => pm.expect(task.status).to.eql(\"PENDING\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/tasks?status=PENDING&limit=20&after={{nextCursor}}"
+          }
+        },
+        {
+          "name": "Limit 0 Returns 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "pm.test(\"Consistent error response\", function () {",
+                  "  const error = pm.response.json();",
+                  "  [\"timestamp\", \"status\", \"error\", \"message\", \"path\"].forEach(key => pm.expect(error).to.have.property(key));",
+                  "  pm.expect(error.status).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/tasks?limit=0"
+          }
+        },
+        {
+          "name": "List Email Jobs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Each new task queued an email job\", function () {",
+                  "  const jobs = pm.response.json();",
+                  "  pm.expect(jobs).to.be.an(\"array\").that.is.not.empty;",
+                  "  jobs.forEach(job => pm.expect([\"PENDING\", \"DONE\", \"DEAD\"]).to.include(job.status));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/jobs"
+          }
+        },
+        {
+          "name": "List Dead Jobs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Only DEAD jobs\", function () {",
+                  "  pm.response.json().forEach(job => pm.expect(job.status).to.eql(\"DEAD\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/jobs?status=DEAD"
+          }
+        },
+        {
+          "name": "Retry Unknown Job Returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Consistent error response\", function () {",
+                  "  const error = pm.response.json();",
+                  "  [\"timestamp\", \"status\", \"error\", \"message\", \"path\"].forEach(key => pm.expect(error).to.have.property(key));",
+                  "  pm.expect(error.status).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/admin/jobs/9223372036854775807/retry"
+          }
+        },
+        {
+          "name": "Delete Idempotent Demo Task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/tasks/{{idempotentTaskId}}"
+          }
+        }
+      ]
+    },
+    {
       "name": "Delete and Verify (run last)",
       "description": "Delete or reassign tasks before deleting their user. These requests change saved data.",
       "item": [
@@ -3458,7 +3849,7 @@
                   "  pm.sendRequest(withToken(base + \"/api/tasks\"), function (err, response) {",
                   "    pm.test(\"Deleted ID absent from Get All\", function () {",
                   "      pm.expect(err).to.eql(null); pm.expect(response.code).to.eql(200);",
-                  "      pm.expect(response.json().map(row => String(row.id))).not.to.include(String(deleted.id));",
+                  "      pm.expect(response.json().items.map(row => String(row.id))).not.to.include(String(deleted.id));",
                   "    });",
                   "  });",
                   "}"
@@ -3501,7 +3892,7 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
                   "pm.test(\"Deleted ID absent from list\", function () {",
-                  "  pm.expect(pm.response.json().map(row => String(row.id))).not.to.include(String(pm.collectionVariables.get(\"taskId\")));",
+                  "  pm.expect(pm.response.json().items.map(row => String(row.id))).not.to.include(String(pm.collectionVariables.get(\"taskId\")));",
                   "});"
                 ]
               }
