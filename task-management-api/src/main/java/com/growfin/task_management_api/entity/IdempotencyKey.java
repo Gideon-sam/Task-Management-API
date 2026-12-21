@@ -4,7 +4,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import org.springframework.data.domain.Persistable;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -16,7 +20,7 @@ import java.time.LocalDateTime;
         // Used to delete keys older than 24 hours.
         @Index(name = "idx_idempotency_keys_created_at", columnList = "created_at")
 })
-public class IdempotencyKey {
+public class IdempotencyKey implements Persistable<String> {
     // A key can be reused for this long. After that it counts as a new key.
     public static final Duration LIFETIME = Duration.ofHours(24);
 
@@ -33,6 +37,13 @@ public class IdempotencyKey {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
+
+    // We choose the id ourselves, so Spring Data cannot tell a new key from a saved one. Without this,
+    // save() first looks the row up, and if another request saved the same key a moment ago it would
+    // overwrite that row instead of failing. With it, saving a new key is always a plain INSERT, and
+    // the database refuses the second one. Keys read from the database are not new.
+    @Transient
+    private boolean isNew = true;
 
     // Hibernate needs a no-argument constructor to load database rows.
     protected IdempotencyKey() {
@@ -54,6 +65,22 @@ public class IdempotencyKey {
         this.requestHash = requestHash;
         this.taskId = taskId;
         this.createdAt = now;
+    }
+
+    @PostLoad
+    @PostPersist
+    void markSaved() {
+        this.isNew = false;
+    }
+
+    @Override
+    public boolean isNew() {
+        return isNew;
+    }
+
+    @Override
+    public String getId() {
+        return key;
     }
 
     public String getKey() {

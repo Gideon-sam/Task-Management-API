@@ -5,6 +5,7 @@ import com.growfin.task_management_api.entity.IdempotencyKey;
 import com.growfin.task_management_api.service.IdempotencyService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.ResultActions;
@@ -23,6 +24,7 @@ import java.util.concurrent.Future;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -158,9 +160,27 @@ class IdempotencyIT extends ApiTestSupport {
 
     // Moves a saved key 25 hours into the past.
     private void makeKeyOld(String key, long taskId) {
-        String hash = idempotencyKeys.findById(key).orElseThrow().getRequestHash();
+        IdempotencyKey saved = idempotencyKeys.findById(key).orElseThrow();
         LocalDateTime longAgo = LocalDateTime.now(ZoneOffset.UTC).minusHours(25);
-        idempotencyKeys.save(new IdempotencyKey(key, hash, taskId, longAgo));
+        saved.reuse(saved.getRequestHash(), taskId, longAgo);
+        idempotencyKeys.save(saved);
+    }
+
+    // A new key object for a key that is already saved is refused, never written over the saved row.
+    // This is what keeps two requests sent at the same moment from both creating a task.
+    @Test
+    void savingAKeyThatAlreadyExistsIsRefused() throws Exception {
+        long userId = createUser("gideon@gmail.com");
+        String key = UUID.randomUUID().toString();
+        long taskId = taskIdFrom(postWithKey(key, taskBody(userId, "Write report")));
+
+        IdempotencyKey sameKeyAgain = new IdempotencyKey(key, "other-hash", taskId + 1, LocalDateTime.now());
+        assertThrows(DataIntegrityViolationException.class, () -> idempotencyKeys.saveAndFlush(sameKeyAgain));
+
+        IdempotencyKey stillSaved = idempotencyKeys.findById(key).orElseThrow();
+        assertEquals(key, stillSaved.getId());
+        assertEquals(taskId, stillSaved.getTaskId());
+        assertFalse(stillSaved.isNew());
     }
 
     private ResultActions postWithKey(String key, ObjectNode body) throws Exception {
