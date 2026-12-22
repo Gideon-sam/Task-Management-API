@@ -398,6 +398,7 @@ The [developer guide](task-management-api/README.md) explains how to use Postgre
     ├── postman/                 Postman collection
     ├── jmeter/                  JMeter load test, run script and result dashboards
     ├── reports/                 SonarQube report and screenshot
+    ├── scripts/                 rate_limit_test.py: sends many requests at once to show nginx's 429
     └── README.md                Developer guide
 ```
 

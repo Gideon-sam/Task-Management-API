@@ -172,6 +172,20 @@ for i in $(seq 1 20); do curl -s -o /dev/null -w "%{http_code}\n" http://localho
 
 The requests that pass return 401 because they carry no token. That is expected: the limit counts every request, logged in or not.
 
+Or use [scripts/rate_limit_test.py](scripts/rate_limit_test.py), which needs only Python and prints a count for each status:
+
+```bash
+python scripts/rate_limit_test.py                 # 20 requests to http://localhost:8080/api/tasks/1
+python scripts/rate_limit_test.py 50              # 50 requests
+python scripts/rate_limit_test.py 20 http://localhost:8080/api/tasks/1 <token>
+```
+
+```text
+Sent 20 requests at once to http://localhost:8080/api/tasks/1
+  401: 6  no token (passed nginx)
+  429: 14  Too Many Requests (stopped by nginx)
+```
+
 ## Tests and coverage
 
 The unit tests need no database. The integration tests need an **empty test database** of their own, because they create their tables at the start and drop them at the end. Never point them at a database whose data you want to keep.
