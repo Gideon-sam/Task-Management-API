@@ -7,9 +7,9 @@ import com.growfin.task_management_api.enums.EmailJobStatus;
 import com.growfin.task_management_api.enums.TaskPriority;
 import com.growfin.task_management_api.enums.TaskStatus;
 import com.growfin.task_management_api.repository.EmailJobRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -28,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,8 +39,36 @@ class EmailWorkerTest {
     private EmailJobRepository jobs;
     @Mock
     private EmailClient emailClient;
-    @InjectMocks
     private EmailWorker worker;
+
+    // A real circuit breaker: 5 failures in a row open it for 30 seconds.
+    @BeforeEach
+    void createWorker() {
+        worker = new EmailWorker(jobs, emailClient, new CircuitBreaker(5, 30));
+    }
+
+    // The provider is down and 6 jobs are due. After 5 failures the circuit opens, so the 6th job
+    // is not sent at all: it stays PENDING with no attempt used up, and it is not saved.
+    @Test
+    void anOpenCircuitStopsSendingTheRemainingJobs() {
+        List<EmailJob> due = List.of(newJob(), newJob(), newJob(), newJob(), newJob(), newJob());
+        when(jobs.findTop10ByStatusAndNextAttemptAtLessThanEqualOrderByIdAsc(eq(EmailJobStatus.PENDING), any()))
+                .thenReturn(due);
+        doThrow(new HttpServerErrorException(HttpStatus.INTERNAL_SERVER_ERROR)).when(emailClient).send(any());
+
+        worker.sendDueEmails();
+
+        verify(emailClient, times(5)).send(any());
+        verify(jobs, times(5)).save(any());
+        EmailJob sixth = due.get(5);
+        assertEquals(EmailJobStatus.PENDING, sixth.getStatus());
+        assertEquals(0, sixth.getAttempts());
+        verify(jobs, never()).save(sixth);
+
+        // The next run, a second later, does not call the provider either.
+        worker.sendDueEmails();
+        verify(emailClient, times(5)).send(any());
+    }
 
     // A job the provider accepts is marked DONE and saved.
     @Test

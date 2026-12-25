@@ -108,6 +108,7 @@ EmailWorker, every second ──► up to 10 due PENDING jobs ──► POST /mo
 - Taking at most 10 jobs a run is the backpressure. No database transaction is open while the provider is called.
 - The job ID is sent as the provider's `Idempotency-Key`. If the app stops after sending but before marking the job DONE, the job is sent again with the same key, and the provider ignores it.
 - `DEAD` jobs are the dead letter queue: list them with `GET /api/admin/jobs?status=DEAD` and retry one with `POST /api/admin/jobs/{id}/retry`.
+- A **circuit breaker** (`CircuitBreaker`) protects the provider. After 5 failures in a row it opens: the worker stops calling the provider for 30 seconds, and the waiting jobs stay `PENDING` without using up attempts. Then one trial call goes through: success closes the circuit, failure opens it for another 30 seconds. Settings: `email.circuit.failures` (5) and `email.circuit.open-seconds` (30).
 
 **The fake provider** (`MockEmailController`) logs each email it "sends" with its key, and ignores a key it has already seen. Two settings break it on purpose; set them as environment variables and restart the app:
 
@@ -116,7 +117,7 @@ EmailWorker, every second ──► up to 10 due PENDING jobs ──► POST /mo
 | `mock.failure-rate` | `MOCK_FAILURE_RATE` | `0.3` fails 30% of calls with 500, `1` fails all of them |
 | `mock.delay-ms` | `MOCK_DELAY_MS` | `3000` waits 3 seconds before answering |
 
-To watch a job die and come back: start the app with `MOCK_FAILURE_RATE=1`, create a task, and watch the log show attempts 1 to 4 and then `DEAD` (about 30 seconds). Restart with `MOCK_FAILURE_RATE=0`, call `POST /api/admin/jobs/{id}/retry`, and the log shows one `MOCK EMAIL sent` line. To use a real provider instead, set `EMAIL_PROVIDER_URL`.
+To watch a job die and come back: start the app with `MOCK_FAILURE_RATE=1`, create a task, and watch the log show attempts 1 to 4 and then `DEAD` (about 30 seconds). That 5th failure in a row also opens the circuit (`Circuit OPEN` in the log). Restart with `MOCK_FAILURE_RATE=0`, call `POST /api/admin/jobs/{id}/retry`, and the log shows one `MOCK EMAIL sent` line. To use a real provider instead, set `EMAIL_PROVIDER_URL`.
 
 ### Log in and use the token
 
@@ -171,6 +172,20 @@ for i in $(seq 1 20); do curl -s -o /dev/null -w "%{http_code}\n" http://localho
 ```
 
 The requests that pass return 401 because they carry no token. That is expected: the limit counts every request, logged in or not.
+
+Or use [scripts/rate_limit_test.py](scripts/rate_limit_test.py), which needs only Python and prints a count for each status:
+
+```bash
+python scripts/rate_limit_test.py                 # 20 requests to http://localhost:8080/api/tasks/1
+python scripts/rate_limit_test.py 50              # 50 requests
+python scripts/rate_limit_test.py 20 http://localhost:8080/api/tasks/1 <token>
+```
+
+```text
+Sent 20 requests at once to http://localhost:8080/api/tasks/1
+  401: 6  no token (passed nginx)
+  429: 14  Too Many Requests (stopped by nginx)
+```
 
 ## Tests and coverage
 
