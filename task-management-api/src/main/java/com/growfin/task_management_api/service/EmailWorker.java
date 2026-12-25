@@ -21,10 +21,13 @@ public class EmailWorker {
 
     private final EmailJobRepository emailJobRepository;
     private final EmailClient emailClient;
+    private final CircuitBreaker circuitBreaker;
 
-    public EmailWorker(EmailJobRepository emailJobRepository, EmailClient emailClient) {
+    public EmailWorker(EmailJobRepository emailJobRepository, EmailClient emailClient,
+                       CircuitBreaker circuitBreaker) {
         this.emailJobRepository = emailJobRepository;
         this.emailClient = emailClient;
+        this.circuitBreaker = circuitBreaker;
     }
 
     // Runs 1 second after the previous run finished. Takes at most 10 due jobs each time (backpressure),
@@ -35,6 +38,11 @@ public class EmailWorker {
         List<EmailJob> jobs = emailJobRepository
                 .findTop10ByStatusAndNextAttemptAtLessThanEqualOrderByIdAsc(EmailJobStatus.PENDING, now());
         for (EmailJob job : jobs) {
+            if (!circuitBreaker.allowsCall(now())) {
+                // The provider looks down. Leave the remaining jobs untouched (still PENDING, no attempt
+                // used up) and try again in a later run.
+                return;
+            }
             send(job);
         }
     }
@@ -42,6 +50,7 @@ public class EmailWorker {
     private void send(EmailJob job) {
         try {
             emailClient.send(job);
+            circuitBreaker.recordSuccess();
             job.markDone(now());
             log.info("Email job {} sent to {}", job.getId(), job.getRecipientEmail());
         } catch (RestClientException failure) {
@@ -52,6 +61,9 @@ public class EmailWorker {
             } else {
                 log.warn("Email job {} failed (attempt {}), next try at {}: {}",
                         job.getId(), job.getAttempts(), job.getNextAttemptAt(), failure.getMessage());
+            }
+            if (circuitBreaker.recordFailure(now())) {
+                log.error("Email provider keeps failing. Circuit OPEN: no sends for a while, jobs stay PENDING");
             }
         }
         emailJobRepository.save(job);
