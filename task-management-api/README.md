@@ -151,7 +151,7 @@ Rules for input:
 [nginx/nginx.conf](nginx/nginx.conf) puts nginx in front of the app:
 
 - It listens on **8080** (and on 9001, the port the AWS firewall opens) and forwards every `/api/` request to the app on 8081.
-- It allows each client IP **5 requests a second**, plus a burst of 5. Anything over that gets **429 Too Many Requests** with the body `{"error":"Too many requests"}` and never reaches the app. (nginx answers 503 by default; `limit_req_status 429` changes that.)
+- It allows each client IP **5 requests a second**, and at most 5 at the same moment (`burst=4 nodelay`: 1 + 4). Anything over that gets **429 Too Many Requests** with the body `{"error":"Too many requests"}` and never reaches the app. (nginx answers 503 by default; `limit_req_status 429` changes that.)
 - nginx does not check tokens. The app does that itself, so requests sent straight to 8081 are just as protected.
 
 On Windows, download nginx from [nginx.org](https://nginx.org/en/download.html), unzip it, copy `nginx.conf` over `conf\nginx.conf`, and from the nginx folder run:
