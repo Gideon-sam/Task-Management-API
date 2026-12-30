@@ -1,7 +1,7 @@
 """Sends many requests at the same moment to check nginx's rate limit.
 
-nginx allows each client 5 requests a second plus a burst of 5, so out of 20 requests sent
-together about 10 pass and the rest get 429 Too Many Requests.
+nginx allows each client 5 requests a second and at most 5 at the same moment, so out of
+20 requests sent together 5 pass and the other 15 get 429 Too Many Requests.
 
 Usage (from this folder or anywhere):
     python rate_limit_test.py                      # 20 requests to http://localhost:8080/api/tasks/1
